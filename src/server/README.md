@@ -72,6 +72,13 @@ without a room are shown under "Sans pièce". `GET /rooms` lists the rooms in
 use, sorted by name (the app suggests them in the edition form, where the
 `room` path has the `room` format).
 
+The order of the home page is chosen in the app (« Organiser ») and kept by the
+server, the same on every screen: `GET|PUT /rooms/order` `{ rooms, devices }`,
+rooms by name (`""` for "Sans pièce"), devices as `kind:id` (`air`, `light`,
+`computer`, `screen`, `projector`, `vacuum`). What is not listed comes after, in
+the default order (rooms by name, devices by type then name); empty lists bring
+the default order back.
+
 ### Schedules and scenes
 
 - `GET /schedule` returns each schedule with `nextRun`, its next run in the

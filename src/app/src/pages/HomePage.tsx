@@ -1,11 +1,13 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Box, Chip, Skeleton, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Skeleton, Stack, Typography } from "@mui/material";
+import { SwapVert } from "@mui/icons-material";
 
 import Page from "../ui/page/Page";
 import EmptyState from "../ui/state/EmptyState";
 import DeviceTile from "../home/DeviceTile";
 import RoutineLauncher from "../home/RoutineLauncher";
 import { groupByRoom, useHomeData } from "../home/homeDevices";
+import OrganizeDialog from "../home/OrganizeDialog";
 import { KeepAwakeSwitch } from "../comfort/KeepAwakeContext";
 
 /** The room shown, kept between visits (a wall tablet usually stays on one room). */
@@ -67,8 +69,9 @@ function useScrollEdges() {
 }
 
 export default function HomePage() {
-    const { devices, scenes, loading, failures } = useHomeData();
-    const rooms = useMemo(() => groupByRoom(devices), [devices]);
+    const { devices, scenes, order, setOrder, loading, failures } = useHomeData();
+    const rooms = useMemo(() => groupByRoom(devices, order), [devices, order]);
+    const [organizing, setOrganizing] = useState(false);
     const { ref: roomsGrid, columns } = useColumns();
     const { ref: roomTabs, edges } = useScrollEdges();
     const [filter, setFilter] = useState<string>(() => localStorage.getItem(ROOM_FILTER_KEY) ?? ALL_ROOMS);
@@ -87,7 +90,16 @@ export default function HomePage() {
     const orderedScenes = [...scenes].sort((a, b) => String(a.name).localeCompare(String(b.name), "fr"));
 
     return (
-        <Page title="Maison" subtitle="Vos routines et vos équipements, pièce par pièce." right={<KeepAwakeSwitch />}>
+        <Page title="Maison" subtitle="Vos routines et vos équipements, pièce par pièce." right={(
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", rowGap: 1 }}>
+                {devices.length > 1 && (
+                    <Button variant="outlined" startIcon={<SwapVert />} onClick={() => setOrganizing(true)} sx={{ minHeight: 40 }}>
+                        Organiser
+                    </Button>
+                )}
+                <KeepAwakeSwitch />
+            </Stack>
+        )}>
             {failures > 0 && (
                 <Alert severity="warning" sx={{ mb: 2 }}>
                     Certains équipements n’ont pas pu être chargés. Ils réapparaîtront dès que le serveur les retrouvera.
@@ -175,6 +187,8 @@ export default function HomePage() {
                     );
                 })}
             </Box>
+
+            <OrganizeDialog open={organizing} onClose={() => setOrganizing(false)} devices={devices} order={order} onSaved={setOrder} />
         </Page>
     );
 }
