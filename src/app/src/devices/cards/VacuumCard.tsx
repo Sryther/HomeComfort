@@ -18,7 +18,7 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
     const charging = state?.charging === true;
 
     const statusText = !state ? "Chargement…"
-        : [cleaning ? "En nettoyage" : charging ? "En charge" : "À l’arrêt", battery !== undefined ? `${battery} %` : null].filter(Boolean).join(" · ");
+        : [cleaning ? "En nettoyage" : charging ? "En charge" : "À l’arrêt", battery !== undefined ? `${battery} %` : null].filter(Boolean).join(" · ");
 
     const goHome = () => run("dock", async () => {
         // It has to stop before going back to its base.
@@ -45,7 +45,7 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
                         <Box>
                             <Stack direction="row" sx={{ justifyContent: "space-between", mb: 0.5 }}>
                                 <Typography variant="body2" sx={{ color: "text.secondary" }}>Batterie</Typography>
-                                <Typography variant="body2">{battery} %</Typography>
+                                <Typography variant="body2">{battery} %</Typography>
                             </Stack>
                             <LinearProgress variant="determinate" value={battery} color={battery < 20 ? "warning" : "primary"} sx={{ height: 8, borderRadius: 4 }} aria-label="Niveau de batterie" />
                         </Box>

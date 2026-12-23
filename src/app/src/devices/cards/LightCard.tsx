@@ -37,7 +37,7 @@ export default function LightCard({ device }: { device: HomeDevice }) {
         });
     };
 
-    const statusText = !state ? "Chargement…" : unreachable ? "Hors tension" : on ? `Allumée · ${shownBrightness} %` : "Éteinte";
+    const statusText = !state ? "Chargement…" : unreachable ? "Hors tension" : on ? `Allumée · ${shownBrightness} %` : "Éteinte";
 
     return (
         <DeviceCard
@@ -76,7 +76,7 @@ export default function LightCard({ device }: { device: HomeDevice }) {
                             min={0}
                             max={100}
                             valueLabelDisplay="auto"
-                            valueLabelFormat={(value) => `${value} %`}
+                            valueLabelFormat={(value) => `${value} %`}
                             aria-labelledby={`brightness-${id}`}
                             onChange={(_, value) => {
                                 const next = Math.max(1, value as number);

@@ -57,7 +57,7 @@ function deviceChoices(device: HomeDevice): Array<Omit<ActionChoice, "group">> {
                     key: key("temperature"),
                     label: `Allumer ${name} à une température`,
                     parameter: { label: "Température", unit: "°C", min: 10, max: 32, step: 0.5, initial: 21 },
-                    build: (value = 21) => post("DaikinAirConditioner", id, route, { power: true, targetTemperature: value }, `Allumer ${name} à ${formatNumber(value)} °C`),
+                    build: (value = 21) => post("DaikinAirConditioner", id, route, { power: true, targetTemperature: value }, `Allumer ${name} à ${formatNumber(value)} °C`),
                 },
             ];
         }
@@ -70,7 +70,7 @@ function deviceChoices(device: HomeDevice): Array<Omit<ActionChoice, "group">> {
                     key: key("brightness"),
                     label: `Allumer ${name} à une luminosité`,
                     parameter: { label: "Luminosité", unit: "%", min: 1, max: 100, step: 1, initial: 50 },
-                    build: (value = 50) => post("HueLight", id, route, { power: "on", brightness: value }, `Allumer ${name} à ${value} %`),
+                    build: (value = 50) => post("HueLight", id, route, { power: "on", brightness: value }, `Allumer ${name} à ${value} %`),
                 },
             ];
         }
@@ -144,7 +144,7 @@ function findDevice(action: Action, devices: HomeDevice[]): HomeDevice | undefin
 
 /**
  * An action in a sentence, with the names of the devices and routines:
- * "Allumer Clim salon à 22 °C", "Lancer la routine « Cinéma »".
+ * "Allumer Clim salon à 22 °C", "Lancer la routine « Cinéma »".
  */
 export function describeAction(action: Action, devices: HomeDevice[], scenes: Scene[]): string {
     const route = action.route ?? "";
@@ -156,13 +156,23 @@ export function describeAction(action: Action, devices: HomeDevice[], scenes: Sc
         return found ? `Lancer la routine « ${found.name} »` : "Lancer une routine supprimée";
     }
 
+    const verb = (action.httpVerb ?? "POST").toUpperCase();
+    if (/\/schedule(\/[0-9a-fA-F]{24})?\/?$/.test(route)) {
+        if (verb === "POST") return "Créer un programme";
+        if (verb === "PUT") return args.enabled === false ? "Mettre un programme en pause" : args.enabled === true && Object.keys(args).length === 1 ? "Réactiver un programme" : "Modifier un programme";
+        if (verb === "DELETE") return "Supprimer un programme";
+    }
+
     const device = findDevice(action, devices);
     const name = device?.name;
     if (name) {
+        // Edition of the device itself (".../<id>" or ".../<id>/history/<version>/restore").
+        if (verb === "PUT" && new RegExp(`/${device!.id}/?$`).test(route)) return `Modifier la configuration de ${name}`;
+        if (/\/history\/[^/]+\/restore$/.test(route)) return `Restaurer une configuration de ${name}`;
         if (/\/air\/daikin\/[^/]+\/set-values$/.test(route)) {
             if (args.power === false) return `Éteindre ${name}`;
             const parts: string[] = [];
-            if (args.targetTemperature !== undefined) parts.push(`à ${formatNumber(args.targetTemperature)} °C`);
+            if (args.targetTemperature !== undefined) parts.push(`à ${formatNumber(args.targetTemperature)} °C`);
             if (args.mode) parts.push(`en mode ${modeLabel(args.mode).toLowerCase() || args.mode}`);
             if (args.power === true) return [`Allumer ${name}`, ...parts].join(" ");
             if (parts.length > 0) return `Régler ${name} ${parts.join(" ")}`;
@@ -171,7 +181,7 @@ export function describeAction(action: Action, devices: HomeDevice[], scenes: Sc
         if (/\/light\/hue\/.*\/state$/.test(route)) {
             const off = args.power === "off" || args.on === false;
             if (off) return `Éteindre ${name}`;
-            if (args.brightness !== undefined) return `Allumer ${name} à ${args.brightness} %`;
+            if (args.brightness !== undefined) return `Allumer ${name} à ${args.brightness} %`;
             if (args.color) return `Changer la couleur de ${name}`;
             return `Allumer ${name}`;
         }
@@ -193,5 +203,5 @@ export function describeAction(action: Action, devices: HomeDevice[], scenes: Sc
     }
 
     if (action.description) return action.description;
-    return `${(action.httpVerb ?? "POST").toUpperCase()} ${route}`;
+    return `${verb} ${route}`;
 }

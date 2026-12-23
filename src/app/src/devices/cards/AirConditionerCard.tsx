@@ -50,7 +50,7 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
         if (target !== null && Number(control.targetTemperature) === target) setTarget(null);
     }, [control.targetTemperature, target]);
     const sendTarget = useDebouncedSender<number>((value) => {
-        run("temperature", () => airApi.setValues(id, { targetTemperature: value }), { failure: `régler la température à ${formatNumber(value)} °C` })
+        run("temperature", () => airApi.setValues(id, { targetTemperature: value }), { failure: `régler la température à ${formatNumber(value)} °C` })
             .then((ok) => { if (!ok) setTarget(null); });
     }, 700);
     const shownTarget: number | undefined = target ?? (control.targetTemperature !== undefined ? Number(control.targetTemperature) : undefined);
@@ -89,9 +89,9 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
         : "Éteinte";
 
     const sensors = [
-        sensor.indoorTemperature !== undefined ? `Intérieur ${formatNumber(sensor.indoorTemperature)} °C` : null,
-        sensor.outdoorTemperature !== undefined ? `Extérieur ${formatNumber(sensor.outdoorTemperature)} °C` : null,
-        sensor.indoorHumidity !== undefined && sensor.indoorHumidity !== "-" ? `Humidité ${sensor.indoorHumidity} %` : null,
+        sensor.indoorTemperature !== undefined ? `Intérieur ${formatNumber(sensor.indoorTemperature)} °C` : null,
+        sensor.outdoorTemperature !== undefined ? `Extérieur ${formatNumber(sensor.outdoorTemperature)} °C` : null,
+        sensor.indoorHumidity !== undefined && sensor.indoorHumidity !== "-" ? `Humidité ${sensor.indoorHumidity} %` : null,
     ].filter(Boolean).join(" · ");
 
     return (
@@ -161,7 +161,7 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                         </IconButton>
                         <Box sx={{ textAlign: "center" }}>
                             <Typography sx={{ fontSize: 36, fontWeight: 700, lineHeight: 1.1, opacity: power ? 1 : 0.6 }} aria-live="polite">
-                                {shownTarget !== undefined && !Number.isNaN(shownTarget) ? `${formatNumber(shownTarget)} °C` : "—"}
+                                {shownTarget !== undefined && !Number.isNaN(shownTarget) ? `${formatNumber(shownTarget)} °C` : "—"}
                             </Typography>
                             <Typography variant="body2" sx={{ color: "text.secondary" }}>Température demandée</Typography>
                         </Box>

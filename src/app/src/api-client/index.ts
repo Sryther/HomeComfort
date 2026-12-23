@@ -1,6 +1,7 @@
 import axios, {AxiosError, AxiosInstance, AxiosRequestConfig, AxiosResponse} from "axios";
 import {toast} from 'react-toastify';
 import _ from "lodash";
+import { setServerReachable } from "./serverStatus";
 
 const API_HOST = import.meta.env.VITE_API_HOST;
 
@@ -27,6 +28,15 @@ class ApiClient {
         this.client = axios.create({
             baseURL: `${host}/api/`
         });
+        // Tell the app whether the server answers (see serverStatus).
+        this.client.interceptors.response.use(
+            (response) => { setServerReachable(true); return response; },
+            (error) => {
+                if (axios.isCancel(error)) return Promise.reject(error);
+                setServerReachable(error?.response !== undefined);
+                return Promise.reject(error);
+            },
+        );
     }
 
     /**

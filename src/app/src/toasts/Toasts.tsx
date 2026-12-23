@@ -1,26 +1,20 @@
-import {Component} from "react";
-import {ToastContainer} from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
+import React from "react";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 
-class Toasts extends Component {
-    render() {
-        return (
-            <div>
-                <ToastContainer
-                    position="top-right"
-                    autoClose={5000}
-                    hideProgressBar={false}
-                    newestOnTop={false}
-                    closeOnClick
-                    rtl={false}
-                    pauseOnFocusLoss
-                    draggable
-                    pauseOnHover
-                />
-                <ToastContainer />
-            </div>
-        );
-    }
+/** The short messages after an action ("Clim salon : allumée"). One container only: two showed every message twice. */
+export default function Toasts() {
+    return (
+        <ToastContainer
+            position="top-right"
+            autoClose={4000}
+            limit={3}
+            newestOnTop
+            closeOnClick
+            pauseOnFocusLoss
+            draggable
+            pauseOnHover
+            theme="dark"
+        />
+    );
 }
-
-export default Toasts;

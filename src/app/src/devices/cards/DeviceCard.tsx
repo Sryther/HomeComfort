@@ -22,6 +22,7 @@ import { Edit, Tune, WifiOff } from "@mui/icons-material";
 
 import ResourceEditorDialog, { EditableResource } from "../../ui/resource-editor/ResourceEditorDialog";
 import { Reach } from "./hooks";
+import { useServerReachable } from "../../comfort/useServerReachable";
 
 /** How the state of a device is shown: its color follows its meaning. */
 export type Tone = "on" | "off" | "busy" | "offline" | "neutral";
@@ -112,8 +113,12 @@ function DetailsSheet({ open, onClose, title, subtitle, children, actions }: {
 export default function DeviceCard({ icon, name, room, status, reach, headerAction, children, details }: DeviceCardProps) {
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [editorOpen, setEditorOpen] = useState(false);
+    const serverReachable = useServerReachable();
     const offline = reach === "offline";
-    const shownStatus: DeviceStatus = offline ? { text: "Injoignable", tone: "offline" } : status;
+    // When the server itself does not answer, the device is not to blame.
+    const shownStatus: DeviceStatus = offline
+        ? { text: serverReachable ? "Injoignable" : "En attente du serveur", tone: "offline" }
+        : status;
 
     return (
         <Card
@@ -168,7 +173,9 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
             <Box sx={{ px: 2, pb: 2, flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
                 {offline ? (
                     <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                        L’équipement ne répond pas. Helix réessaie automatiquement ; vérifiez qu’il est branché et connecté.
+                        {serverReachable
+                            ? "L’équipement ne répond pas. Helix réessaie automatiquement ; vérifiez qu’il est branché et connecté."
+                            : "Le serveur Helix ne répond pas : l’état de l’équipement s’affichera dès son retour."}
                     </Typography>
                 ) : children}
             </Box>

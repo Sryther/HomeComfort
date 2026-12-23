@@ -16,6 +16,8 @@ import { EventNote, History, Home, PlaylistPlay } from "@mui/icons-material";
 import { useLocation, useNavigate } from "react-router";
 
 import logo from "../logo.png";
+import ServerStatusBanner from "../comfort/ServerStatusBanner";
+import { KeepAwakeProvider } from "../comfort/KeepAwakeContext";
 
 export interface NavigationItem {
     path: string;
@@ -48,6 +50,10 @@ function currentItem(pathname: string): NavigationItem | undefined {
  * vertically, phone), where the thumb is.
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
+    return <KeepAwakeProvider><Shell>{children}</Shell></KeepAwakeProvider>;
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
     const landscape = useMediaQuery("(min-width: 900px) and (orientation: landscape)");
     const location = useLocation();
     const navigate = useNavigate();
@@ -83,7 +89,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                         ))}
                     </List>
                 </Drawer>
-                <Box component="main" sx={{ flexGrow: 1, minWidth: 0 }}>{children}</Box>
+                <Box component="main" sx={{ flexGrow: 1, minWidth: 0 }}><ServerStatusBanner />{children}</Box>
             </Box>
         );
     }
@@ -94,6 +100,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 component="main"
                 sx={{ pb: `calc(${BOTTOM_NAVIGATION_HEIGHT + 16}px + env(safe-area-inset-bottom))` }}
             >
+                <ServerStatusBanner />
                 {children}
             </Box>
             <Paper

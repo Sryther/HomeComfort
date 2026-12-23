@@ -6,6 +6,7 @@ import EmptyState from "../ui/state/EmptyState";
 import DeviceTile from "../home/DeviceTile";
 import RoutineLauncher from "../home/RoutineLauncher";
 import { groupByRoom, useHomeData } from "../home/homeDevices";
+import { KeepAwakeSwitch } from "../comfort/KeepAwakeContext";
 
 /** The room shown, kept between visits (a wall tablet usually stays on one room). */
 const ROOM_FILTER_KEY = "helix.home.room";
@@ -43,7 +44,7 @@ export default function HomePage() {
     const orderedScenes = [...scenes].sort((a, b) => String(a.name).localeCompare(String(b.name), "fr"));
 
     return (
-        <Page title="Maison" subtitle="Vos routines et vos équipements, pièce par pièce.">
+        <Page title="Maison" subtitle="Vos routines et vos équipements, pièce par pièce." right={<KeepAwakeSwitch />}>
             {failures > 0 && (
                 <Alert severity="warning" sx={{ mb: 2 }}>
                     Certains équipements n’ont pas pu être chargés. Ils réapparaîtront dès que le serveur les retrouvera.
