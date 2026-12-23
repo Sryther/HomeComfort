@@ -115,21 +115,65 @@ export function unpackMap(text: string, model: string, key?: string): Buffer {
     return inflate(raw);
 }
 
+/** Downloads a file uploaded by the robot to the cloud, by its object name. */
+export type ObjectDownload = (objectName: string) => Promise<Buffer>;
+
+/** Most saved maps read from one list (a robot keeps a few, one per floor). */
+const MAX_SAVED_MAPS = 4;
+
+/** An object name may carry its AES key: "name,key". */
+function splitObjectName(value: string): { objectName: string; key?: string } {
+    const [objectName, key] = String(value).trim().split(",");
+    return { objectName, ...(key ? { key } : {}) };
+}
+
 /**
  * The binary map from the file downloaded from the cloud: the text of one map,
- * or a JSON list of saved maps (`mapstr`, `curr_id`).
+ * or a JSON list of saved maps (`mapstr`, `curr_id`). In that list, a map is
+ * either inline (`map`), or, on recent robots (`"server": 1`, X20 Max), a file
+ * of its own in the cloud (`rismobj`, else `mapobj`) that `download` fetches.
+ * `saved` tells that the map is a saved one, whose pixels are coded otherwise.
  */
-export function mapFromFile(file: Buffer, model: string, key?: string): Buffer {
+export async function mapFromFile(file: Buffer, model: string, key?: string, download?: ObjectDownload): Promise<{ raw: Buffer; saved: boolean }> {
     const text = file.toString("utf8").trim();
-    if (text.startsWith("{")) {
-        const list = JSON.parse(text);
-        const entries: any[] = Array.isArray(list.mapstr) ? list.mapstr : [];
-        const maps = entries.filter((entry) => typeof entry?.map === "string").map((entry) => unpackMap(entry.map, model, key));
-        const current = maps.find((map) => map.length >= 2 && String(map.readInt16LE(0)) === String(list.curr_id)) ?? maps[0];
-        if (!current) throw new Error("The map file has no map.");
-        return current;
+    if (!text.startsWith("{")) return { raw: unpackMap(text, model, key), saved: false };
+
+    const list = JSON.parse(text);
+    const entries: any[] = (Array.isArray(list.mapstr) ? list.mapstr : []).filter((entry: any) => entry && typeof entry === "object");
+    const currentId = list.curr_id === undefined || list.curr_id === null ? undefined : String(list.curr_id);
+    const isCurrent = (map: Buffer) => map.length >= 2 && String(map.readInt16LE(0)) === currentId;
+
+    // The entry of the current map first, when it says its id.
+    const idOf = (entry: any) => [entry.id, entry.mapid, entry.map_id, entry.mapId].find((id) => id !== undefined && id !== null);
+    const ordered = [...entries].sort((a, b) => Number(String(idOf(b)) === currentId) - Number(String(idOf(a)) === currentId));
+
+    const maps: Buffer[] = [];
+    const failures: string[] = [];
+    for (const entry of ordered) {
+        try {
+            if (typeof entry.map === "string" && entry.map.trim() !== "") {
+                maps.push(unpackMap(entry.map, model, key));
+            } else {
+                const name = [entry.rismobj, entry.mapobj].find((value) => typeof value === "string" && value.trim() !== "");
+                if (!name || !download || maps.length >= MAX_SAVED_MAPS) continue;
+                const object = splitObjectName(name);
+                maps.push(unpackMap((await download(object.objectName)).toString("utf8"), model, object.key ?? key));
+            }
+        } catch (e: any) {
+            if (e instanceof EncryptedMapError) throw e;
+            failures.push(e?.message ?? String(e));
+        }
+        if (currentId !== undefined && maps.length > 0 && isCurrent(maps[maps.length - 1])) break;
     }
-    return unpackMap(text, model, key);
+
+    const current = maps.find(isCurrent) ?? maps[0];
+    if (!current) {
+        const fields = [...new Set(entries.flatMap((entry) => Object.keys(entry)))].join(", ") || "none";
+        throw new Error(failures.length
+            ? `None of the ${entries.length} saved maps could be read: ${failures[0]}`
+            : `The map list has no map (${entries.length} entries, fields: ${fields}).`);
+    }
+    return { raw: current, saved: true };
 }
 
 function parseFrame(raw: Buffer): Frame {
@@ -141,17 +185,24 @@ function parseFrame(raw: Buffer): Frame {
     if (raw[4] !== FULL_FRAME) throw new Error("Partial map frame: wait for the next full map.");
     if (width <= 0 || height <= 0 || raw.length < end) throw new Error("The map image is incomplete.");
     const tail = raw.subarray(end).toString("utf8").replace(/\0+$/, "").trim();
+    let data: any = {};
+    try {
+        data = tail ? JSON.parse(tail) : {};
+    } catch { /* the pixels are enough */ }
+    // The JSON can give the positions and the origin more precisely.
+    const pair = (value: any) => Array.isArray(value) && value.length > 1 && value.every((v: any) => Number.isFinite(Number(v))) ? value.map(Number) : undefined;
+    const robot = pair(data.robot), charger = pair(data.charger), origin = pair(data.origin);
     return {
         mapId: raw.readInt16LE(0),
-        robot: { x: raw.readInt16LE(5), y: raw.readInt16LE(7), angle: raw.readInt16LE(9) },
-        charger: { x: raw.readInt16LE(11), y: raw.readInt16LE(13), angle: raw.readInt16LE(15) },
+        robot: { x: robot?.[0] ?? raw.readInt16LE(5), y: robot?.[1] ?? raw.readInt16LE(7), angle: raw.readInt16LE(9) },
+        charger: { x: charger?.[0] ?? raw.readInt16LE(11), y: charger?.[1] ?? raw.readInt16LE(13), angle: raw.readInt16LE(15) },
         pixelSize,
         width,
         height,
-        left: Math.round(raw.readInt16LE(23) / pixelSize),
-        top: Math.round(raw.readInt16LE(25) / pixelSize),
+        left: Math.round((origin?.[0] ?? raw.readInt16LE(23)) / pixelSize),
+        top: Math.round((origin?.[1] ?? raw.readInt16LE(25)) / pixelSize),
         pixels: raw.subarray(HEADER_SIZE, end),
-        data: tail ? JSON.parse(tail) : {},
+        data,
     };
 }
 
@@ -162,15 +213,76 @@ export const CELL_FLOOR = 254;
 export const CELL_WALL = 255;
 const MARGIN = 3;
 
-/** Decodes a binary map into a scene: cells, rooms, path, robot and charger. */
-export function sceneOf(raw: Buffer, model: string, key?: string): { scene: MapScene; mapId: number } {
-    const frame = parseFrame(raw);
-    const base = (x: number, y: number) => {
-        const px = frame.pixels[x + frame.width * y];
+type PixelCoding = (px: number) => number;
+
+/**
+ * The ways a pixel is coded, according to the map and the robot:
+ * - live: room id in the 6 high bits, else 1 floor, 2 wall in the 2 low bits;
+ * - saved: room id in the 6 low bits, wall flag in the high bit (bit 6: carpet);
+ * - v3 (recent robots): room id in the 5 low bits (31: floor without room),
+ *   wall in bits 5 and 6 (3: edge of the room), bit 7: carpet.
+ */
+export const PIXEL_CODINGS: { [name: string]: PixelCoding } = {
+    live: (px) => {
         const room = px >> 2;
         if (room > 0 && room < 62) return room;
         return (px & 3) === 2 ? CELL_WALL : (px & 3) === 1 ? CELL_FLOOR : CELL_OUTSIDE;
-    };
+    },
+    saved: (px) => {
+        const room = px & 0x3f;
+        if (px >> 7) return CELL_WALL;
+        if (room > 0 && room < 62) return room;
+        return room ? CELL_FLOOR : CELL_OUTSIDE;
+    },
+    v3: (px) => {
+        const room = px & 0x1f;
+        if (room === 0) return CELL_OUTSIDE;
+        const wall = (px >> 5) & 3;
+        if (wall === 3) return room === 31 ? CELL_WALL : room;
+        if (room === 31) return wall ? CELL_WALL : CELL_FLOOR;
+        return wall ? CELL_WALL : room;
+    },
+};
+
+/**
+ * The coding of the pixels of a frame. Nothing in the map says it: the one
+ * whose rooms match the room list of the map (seg_inf) wins; without a list,
+ * the usual one for this kind of map.
+ */
+export function pixelCodingOf(pixels: Buffer, roomIds: string[], saved: boolean): string {
+    const order = saved ? ["v3", "saved", "live"] : ["live", "saved", "v3"];
+    if (roomIds.length === 0) {
+        if (!saved) return "live";
+        // v3 has a lot of "floor without room" (31 in the low bits).
+        let known = 0, floor31 = 0;
+        for (const px of pixels) {
+            if (px === 0) continue;
+            known++;
+            if ((px & 0x1f) === 31) floor31++;
+        }
+        return known > 0 && floor31 / known > 0.05 ? "v3" : "saved";
+    }
+    const expected = new Set(roomIds.map(String));
+    let best = order[0], bestScore = -Infinity;
+    for (const name of order) {
+        const counts = new Map<number, number>();
+        const coding = PIXEL_CODINGS[name];
+        for (const px of pixels) {
+            const cell = coding(px);
+            if (cell >= 1 && cell <= 61) counts.set(cell, (counts.get(cell) ?? 0) + 1);
+        }
+        const found = [...counts.entries()].filter(([, n]) => n > 20).map(([id]) => String(id));
+        const score = found.filter((id) => expected.has(id)).length - 0.5 * found.filter((id) => !expected.has(id)).length;
+        if (score > bestScore) { best = name; bestScore = score; }
+    }
+    return best;
+}
+
+/** Decodes a binary map into a scene: cells, rooms, path, robot and charger. */
+export function sceneOf(raw: Buffer, model: string, key?: string, saved = false): { scene: MapScene; mapId: number } {
+    const frame = parseFrame(raw);
+    const coding = PIXEL_CODINGS[pixelCodingOf(frame.pixels, Object.keys(frame.data.seg_inf ?? {}), saved)];
+    const base = (x: number, y: number) => coding(frame.pixels[x + frame.width * y]);
     let cellAt = base;
 
     // The room map, when the robot gives one, has the walls and the rooms.
@@ -306,8 +418,8 @@ const ROBOT_INSIDE: Rgba = [41, 182, 246, 255];
 const SCALE = 3;
 
 /** Decodes a binary map: the scene, and a flat PNG image of it. */
-export function renderMap(raw: Buffer, model: string, key?: string): RenderedMap {
-    const { scene, mapId } = sceneOf(raw, model, key);
+export function renderMap(raw: Buffer, model: string, key?: string, saved = false): RenderedMap {
+    const { scene, mapId } = sceneOf(raw, model, key, saved);
     const cells = Buffer.from(scene.cells, "base64");
     const width = scene.width * SCALE;
     const height = scene.height * SCALE;

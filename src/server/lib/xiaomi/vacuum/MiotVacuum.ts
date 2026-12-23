@@ -17,7 +17,10 @@ export interface MiotVacuumSpec {
     name: string;
     props: {
         status: Prop;
+        /** Last fault: some robots keep it after the fault is gone (see faultIds). */
         fault: Prop;
+        /** Faults present now, as JSON (`{"fault":[0]}`): read first when the robot has it. */
+        faultIds?: Prop;
         battery: Prop;
         chargingState?: Prop;
         fanSpeed?: Prop;
@@ -40,7 +43,8 @@ const XIAOMI_D109GL: MiotVacuumSpec = {
     name: "Xiaomi Robot Vacuum X20 Max",
     props: {
         status: { siid: 2, piid: 2 },
-        fault: { siid: 2, piid: 3 },
+        fault: { siid: 2, piid: 3 },     // latches the last code, never resets
+        faultIds: { siid: 2, piid: 66 }, // fault-ids: the faults present now
         cleanedArea: { siid: 2, piid: 6 },
         cleaningTime: { siid: 2, piid: 7 },
         fanSpeed: { siid: 2, piid: 9 },
@@ -84,8 +88,32 @@ const XIAOMI_D109GL: MiotVacuumSpec = {
         { value: 3, label: "Fort" },
         { value: 4, label: "Turbo" },
     ],
+    // Six-digit codes; none is documented by the MIoT specification. Taken from
+    // the robot's own messages (Xiaomi Home) and from Home Assistant users.
     faults: {
-        210030: "Réservoir d’eau propre vide",
+        100001: "Capteur laser (LDS) : vérifiez qu’il n’est ni bloqué ni poussiéreux",
+        100002: "Capteur de vide : essuyez les capteurs et posez le robot à plat",
+        100003: "Pare-chocs coincé : tapotez-le pour le libérer",
+        100005: "Brosse principale : retirez-la et nettoyez-la",
+        100006: "Brosse latérale : enlevez les cheveux ou débris emmêlés",
+        100008: "Roues dans le vide : le robot est soulevé ou sur un obstacle",
+        100009: "Bac à poussière ou filtre mal installé",
+        100010: "Le sac à poussière n’a pas été changé depuis longtemps",
+        100015: "Support de serpillière tombé : remettez-le en place",
+        100022: "Erreur interne : redémarrez le robot",
+        100026: "Réservoir d’eau propre presque vide",
+        100027: "Réservoir d’eau sale plein ou absent",
+        100028: "Bac de la station : trop d’eau ou bouché",
+        100031: "Communication avec la station perturbée (en général passager)",
+        100034: "Détergent épuisé : remplissez le réservoir",
+        100038: "Retour à la base impossible : le chemin est bloqué",
+        210004: "Le robot est coincé",
+        210005: "Destination inaccessible : chemin bloqué ou porte fermée",
+        210009: "Retour à la base pour se recharger impossible",
+        210030: "Réservoir d’eau propre presque vide",
+        320002: "Erreur de brosse",
+        320004: "Erreur de roue motrice",
+        320013: "Support de serpillière bloqué",
     },
     mapObject: { siid: 10, piid: 1 },    // vacuum-map:map-obj-name
 };
@@ -93,6 +121,29 @@ const XIAOMI_D109GL: MiotVacuumSpec = {
 export const MIOT_VACUUMS: { [model: string]: MiotVacuumSpec } = {
     "xiaomi.vacuum.d109gl": XIAOMI_D109GL,
 };
+
+/**
+ * The codes of a fault list: `{"fault":[100031]}`, `[100031]`, `"100031,210030"`
+ * or a number; 0 means "no fault". Undefined when it cannot be read.
+ */
+export function parseFaultIds(value: unknown): number[] | undefined {
+    let parsed: unknown = value;
+    if (typeof value === "string") {
+        const text = value.trim();
+        if (text === "") return [];
+        try {
+            parsed = JSON.parse(text);
+        } catch {
+            parsed = text.split(/[,;\s]+/).map(Number);
+        }
+    }
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) parsed = (parsed as { fault?: unknown }).fault;
+    if (typeof parsed === "number") parsed = [parsed];
+    if (!Array.isArray(parsed)) return undefined;
+    const codes = parsed.map(Number);
+    if (codes.some((code) => !Number.isFinite(code))) return undefined;
+    return codes.filter((code) => code !== 0);
+}
 
 interface PropertyResult { siid: number; piid: number; code: number; value?: unknown }
 
@@ -116,7 +167,10 @@ export class MiotVacuum implements VacuumDriver {
         const stateCode = typeof values.status === "number" ? values.status : undefined;
         const state: StateInfo = (stateCode !== undefined && this.spec.states[stateCode])
             || { activity: "other", label: stateCode !== undefined ? `État ${stateCode}` : "État inconnu" };
-        const errorCode = Number(values.fault) || 0;
+        // The faults present now; the latched "fault" only when the robot has no list.
+        const faults = parseFaultIds(values.faultIds) ?? (Number(values.fault) ? [Number(values.fault)] : []);
+        const errorCode = faults[0] ?? 0;
+        const faultLabel = (code: number) => this.spec.faults?.[code] ?? `Erreur n° ${code}`;
         const charging = state.activity === "charging" || values.chargingState === 1;
 
         return {
@@ -133,7 +187,7 @@ export class MiotVacuum implements VacuumDriver {
             fanSpeed: typeof values.fanSpeed === "number" ? values.fanSpeed : undefined,
             fanSpeeds: this.spec.fanSpeeds,
             errorCode,
-            errorLabel: errorCode ? this.spec.faults?.[errorCode] ?? `Erreur n° ${errorCode}` : undefined,
+            errorLabel: faults.length ? faults.map(faultLabel).join(" · ") : undefined,
             cleanedArea: typeof values.cleanedArea === "number" ? values.cleanedArea : undefined,
             cleaningTime: typeof values.cleaningTime === "number" ? values.cleaningTime : undefined,
         };
