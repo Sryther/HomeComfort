@@ -119,7 +119,8 @@ then `GET /api/xiaomi/cloud/login/qr/:id`, `GET|DELETE /api/xiaomi/cloud/session
 
 `GET /api/cleaning/roborocks/devices/:id/map` (Xiaomi session needed): the robot gives the name of the map
 it uploaded to the Xiaomi cloud, Helix downloads and decodes it. Robots made by Dreame, such as the X20 Max:
-a PNG image (rooms, walls, path, base and robot) with the names and positions of the rooms
+`scene` (grid of cells: rooms, walls and furniture; path of the last cleaning; robot and base; names and areas
+of the rooms), which the app draws in 3D (isometric view) or from above, and a flat PNG image
 (`lib/xiaomi/vacuum/map/DreameMap.ts`, format as documented by vacuum-map-parser-dreame). Maps encrypted
 with a key Helix does not know answer 501. Roborock robots: the parsed map, as before.
 

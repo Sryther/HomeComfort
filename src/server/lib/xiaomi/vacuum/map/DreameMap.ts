@@ -59,8 +59,30 @@ interface Frame {
     data: any;
 }
 
+/**
+ * The map as a scene, for the app to draw (in 3D): a grid of cells, rows from
+ * the top (north), cropped to what is known; positions in cells.
+ */
+export interface MapScene {
+    width: number;
+    height: number;
+    /** Size of a cell, in mm. */
+    cellSize: number;
+    /**
+     * One byte per cell, base64, rows from the top: 0 outside, 1 to 61 room id,
+     * 254 floor outside the rooms, 255 wall or obstacle.
+     */
+    cells: string;
+    rooms: Array<{ id: number; name: string; x: number; y: number; area: number }>;
+    /** Lines of the path of the last cleaning, as [x, y, x, y…]. */
+    path: number[][];
+    /** Angle in degrees, clockwise from the east, on the drawn map. */
+    robot?: { x: number; y: number; angle: number };
+    charger?: { x: number; y: number; angle: number };
+}
+
 export interface RenderedMap {
-    /** PNG, base64. */
+    /** PNG, base64 (flat view). */
     image: string;
     width: number;
     height: number;
@@ -69,6 +91,7 @@ export interface RenderedMap {
     robot?: { x: number; y: number };
     charger?: { x: number; y: number };
     mapId: number;
+    scene: MapScene;
 }
 
 /** The binary map from the text uploaded by the robot. */
@@ -132,45 +155,33 @@ function parseFrame(raw: Buffer): Frame {
     };
 }
 
-// ---- Rendering ----
+// ---- Scene ----
 
-type Rgba = [number, number, number, number];
-const OUTSIDE: Rgba = [0, 0, 0, 0];
-const FLOOR: Rgba = [64, 84, 110, 255];
-const WALL: Rgba = [205, 216, 230, 255];
-const PATH: Rgba = [255, 255, 255, 150];
-const ROOMS: Rgba[] = [
-    [86, 160, 211, 255], [120, 186, 120, 255], [229, 170, 90, 255], [180, 130, 200, 255],
-    [214, 120, 130, 255], [90, 190, 180, 255], [200, 190, 100, 255], [140, 150, 220, 255],
-];
-const CHARGER: Rgba = [76, 175, 80, 255];
-const ROBOT: Rgba = [255, 255, 255, 255];
-const ROBOT_INSIDE: Rgba = [41, 182, 246, 255];
+export const CELL_OUTSIDE = 0;
+export const CELL_FLOOR = 254;
+export const CELL_WALL = 255;
+const MARGIN = 3;
 
-const SCALE = 3;
-const MARGIN = 4;
-
-/** Decodes a binary map and draws it: rooms, walls, path, charger and robot. */
-export function renderMap(raw: Buffer, model: string, key?: string): RenderedMap {
+/** Decodes a binary map into a scene: cells, rooms, path, robot and charger. */
+export function sceneOf(raw: Buffer, model: string, key?: string): { scene: MapScene; mapId: number } {
     const frame = parseFrame(raw);
-    let classes: (x: number, y: number) => { room?: number; kind: 0 | 1 | 2 };
     const base = (x: number, y: number) => {
         const px = frame.pixels[x + frame.width * y];
         const room = px >> 2;
-        if (room > 0 && room < 62) return { room, kind: 1 as const };
-        return { kind: (px & 3) === 2 ? 2 as const : (px & 3) === 1 ? 1 as const : 0 as const };
+        if (room > 0 && room < 62) return room;
+        return (px & 3) === 2 ? CELL_WALL : (px & 3) === 1 ? CELL_FLOOR : CELL_OUTSIDE;
     };
-    classes = base;
+    let cellAt = base;
 
     // The room map, when the robot gives one, has the walls and the rooms.
     if (frame.data.rism && frame.data.ris === 2) {
         try {
             const rism = parseFrame(unpackMap(String(frame.data.rism), model, key));
             if (rism.width === frame.width && rism.height === frame.height) {
-                classes = (x, y) => {
+                cellAt = (x, y) => {
                     const px = rism.pixels[x + rism.width * y];
-                    if (px >> 7) return { kind: 2 };
-                    if (px & 0x7f) return { room: px & 0x7f, kind: 1 };
+                    if (px >> 7) return CELL_WALL;
+                    if (px & 0x7f) return px & 0x7f;
                     return base(x, y);
                 };
                 if (rism.data.seg_inf && !frame.data.seg_inf) frame.data.seg_inf = rism.data.seg_inf;
@@ -182,7 +193,7 @@ export function renderMap(raw: Buffer, model: string, key?: string): RenderedMap
     let minX = frame.width, minY = frame.height, maxX = -1, maxY = -1;
     for (let y = 0; y < frame.height; y++) {
         for (let x = 0; x < frame.width; x++) {
-            if (classes(x, y).kind !== 0) {
+            if (cellAt(x, y) !== CELL_OUTSIDE) {
                 if (x < minX) minX = x;
                 if (x > maxX) maxX = x;
                 if (y < minY) minY = y;
@@ -193,99 +204,163 @@ export function renderMap(raw: Buffer, model: string, key?: string): RenderedMap
     if (maxX < 0) throw new Error("The map is empty.");
     minX = Math.max(0, minX - MARGIN); minY = Math.max(0, minY - MARGIN);
     maxX = Math.min(frame.width - 1, maxX + MARGIN); maxY = Math.min(frame.height - 1, maxY + MARGIN);
-    const cropWidth = maxX - minX + 1;
-    const cropHeight = maxY - minY + 1;
-    const width = cropWidth * SCALE;
-    const height = cropHeight * SCALE;
-    const rgba = Buffer.alloc(width * height * 4);
+    const width = maxX - minX + 1;
+    const height = maxY - minY + 1;
 
-    const put = (x: number, y: number, color: Rgba) => {
-        if (x < 0 || y < 0 || x >= width || y >= height) return;
-        const i = (Math.round(y) * width + Math.round(x)) * 4;
-        const alpha = color[3] / 255;
-        for (let c = 0; c < 3; c++) rgba[i + c] = Math.round(color[c] * alpha + rgba[i + c] * (1 - alpha));
-        rgba[i + 3] = Math.max(rgba[i + 3], color[3]);
-    };
-
-    // Map pixel (x, y from the bottom) → image point (from the top), in output pixels.
-    const toImage = (x: number, y: number) => ({ x: (x - minX) * SCALE, y: (maxY - y) * SCALE });
-    // Position in mm → map pixel.
-    const toPixel = (p: Point) => ({ x: p.x / frame.pixelSize - frame.left, y: p.y / frame.pixelSize - frame.top });
-
-    const roomSums = new Map<number, { x: number; y: number; n: number }>();
-    for (let y = minY; y <= maxY; y++) {
-        for (let x = minX; x <= maxX; x++) {
-            const cell = classes(x, y);
-            const color = cell.kind === 2 ? WALL : cell.room ? ROOMS[(cell.room - 1) % ROOMS.length] : cell.kind === 1 ? FLOOR : OUTSIDE;
-            if (cell.room) {
-                const sum = roomSums.get(cell.room) ?? { x: 0, y: 0, n: 0 };
-                sum.x += x; sum.y += y; sum.n++;
-                roomSums.set(cell.room, sum);
+    // Rows from the top: the map's rows go up from the bottom.
+    const cells = Buffer.alloc(width * height);
+    const sums = new Map<number, { x: number; y: number; n: number }>();
+    for (let row = 0; row < height; row++) {
+        for (let col = 0; col < width; col++) {
+            const cell = cellAt(minX + col, maxY - row);
+            cells[row * width + col] = cell;
+            if (cell >= 1 && cell <= 61) {
+                const sum = sums.get(cell) ?? { x: 0, y: 0, n: 0 };
+                sum.x += col + 0.5; sum.y += row + 0.5; sum.n++;
+                sums.set(cell, sum);
             }
-            if (color[3] === 0) continue;
-            const origin = toImage(x, y);
-            for (let dy = 0; dy < SCALE; dy++) for (let dx = 0; dx < SCALE; dx++) put(origin.x + dx, origin.y + dy, color);
         }
     }
 
-    // Path: "S x,y" starts a line, "L dx,dy" goes on from the last point (mm).
-    if (typeof frame.data.tr === "string") {
-        let last: { x: number; y: number } | undefined;
-        let position = { x: 0, y: 0 };
-        for (const match of frame.data.tr.matchAll(/([SL])(-?\d+),(-?\d+)/g)) {
-            const [, op, a, b] = match;
-            position = op === "S" ? { x: Number(a), y: Number(b) } : { x: position.x + Number(a), y: position.y + Number(b) };
-            const pixel = toPixel(position);
-            const point = { x: (pixel.x - minX) * SCALE + SCALE / 2, y: (maxY - pixel.y) * SCALE + SCALE / 2 };
-            if (op === "L" && last) {
-                const steps = Math.max(Math.abs(point.x - last.x), Math.abs(point.y - last.y), 1);
-                for (let s = 0; s <= steps; s++) put(last.x + (point.x - last.x) * s / steps, last.y + (point.y - last.y) * s / steps, PATH);
-            }
-            last = point;
-        }
-    }
-
-    const disc = (center: { x: number; y: number }, radius: number, color: Rgba) => {
-        for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
-            if (dx * dx + dy * dy <= radius * radius) put(center.x + dx, center.y + dy, color);
-        }
-    };
-    const place = (p: Point) => {
-        const pixel = toPixel(p);
-        return { x: (pixel.x - minX) * SCALE + SCALE / 2, y: (maxY - pixel.y) * SCALE + SCALE / 2 };
-    };
-    const inside = (p: { x: number; y: number }) => p.x >= 0 && p.y >= 0 && p.x < width && p.y < height;
-    const percent = (p: { x: number; y: number }) => ({ x: Math.round(p.x / width * 1000) / 10, y: Math.round(p.y / height * 1000) / 10 });
-
-    const charger = place(frame.charger);
-    const hasCharger = (frame.charger.x !== 0 || frame.charger.y !== 0) && inside(charger);
-    if (hasCharger) disc(charger, 2 * SCALE, CHARGER);
-    const robot = place(frame.robot);
-    const hasRobot = inside(robot);
-    if (hasRobot) {
-        disc(robot, 2 * SCALE + 1, ROBOT);
-        disc(robot, 2 * SCALE - 1, ROBOT_INSIDE);
-    }
+    // Position in mm → cell of the scene.
+    const toCell = (p: Point) => ({
+        x: p.x / frame.pixelSize - frame.left - minX + 0.5,
+        y: maxY - (p.y / frame.pixelSize - frame.top) + 0.5,
+    });
+    const round = (v: number) => Math.round(v * 100) / 100;
+    const inside = (p: Point) => p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height;
 
     const names: { [id: string]: string } = {};
     for (const [id, info] of Object.entries<any>(frame.data.seg_inf ?? {})) {
         if (info?.name) names[id] = Buffer.from(String(info.name), "base64").toString("utf8");
     }
-    const rooms = [...roomSums.entries()]
+    const rooms = [...sums.entries()]
         .filter(([, sum]) => sum.n > 20)
         .map(([id, sum]) => {
-            const center = toImage(sum.x / sum.n, sum.y / sum.n);
-            return { id, name: names[id] || `Pièce ${id}`, ...percent({ x: center.x + SCALE / 2, y: center.y + SCALE / 2 }) };
+            // The center of the room, or its cell nearest to it (L-shaped rooms).
+            let x = sum.x / sum.n, y = sum.y / sum.n;
+            if (cells[Math.floor(y) * width + Math.floor(x)] !== id) {
+                let best = Infinity;
+                for (let row = 0; row < height; row++) for (let col = 0; col < width; col++) {
+                    if (cells[row * width + col] !== id) continue;
+                    const d = (col + 0.5 - x) ** 2 + (row + 0.5 - y) ** 2;
+                    if (d < best) { best = d; x = col + 0.5; y = row + 0.5; }
+                }
+            }
+            return { id, name: names[id] || `Pièce ${id}`, x: round(x), y: round(y),
+                area: Math.round(sum.n * frame.pixelSize * frame.pixelSize / 1e5) / 10 };
         })
         .sort((a, b) => a.id - b.id);
+
+    // Path: "S x,y" starts a line, "L dx,dy" goes on from the last point (mm).
+    const path: number[][] = [];
+    if (typeof frame.data.tr === "string") {
+        let position = { x: 0, y: 0 };
+        let line: number[] | undefined;
+        for (const match of frame.data.tr.matchAll(/([SL])(-?\d+),(-?\d+)/g)) {
+            const [, op, a, b] = match;
+            position = op === "S" ? { x: Number(a), y: Number(b) } : { x: position.x + Number(a), y: position.y + Number(b) };
+            const cell = toCell(position);
+            if (op === "S" || !line) {
+                line = [];
+                path.push(line);
+            }
+            line.push(round(cell.x), round(cell.y));
+        }
+    }
+
+    // Angles: counterclockwise on the map, whose y axis is flipped here.
+    const place = (p: Point & { angle: number }) => {
+        const cell = toCell(p);
+        return inside(cell) ? { x: round(cell.x), y: round(cell.y), angle: p.angle ? -p.angle : 0 } : undefined;
+    };
+
+    return {
+        mapId: frame.mapId,
+        scene: {
+            width,
+            height,
+            cellSize: frame.pixelSize,
+            cells: cells.toString("base64"),
+            rooms,
+            path: path.filter((line) => line.length >= 4),
+            robot: place(frame.robot),
+            charger: frame.charger.x !== 0 || frame.charger.y !== 0 ? place(frame.charger) : undefined,
+        },
+    };
+}
+
+// ---- Flat image ----
+
+type Rgba = [number, number, number, number];
+const FLOOR: Rgba = [64, 84, 110, 255];
+const WALL: Rgba = [205, 216, 230, 255];
+const PATH: Rgba = [255, 255, 255, 150];
+const ROOMS: Rgba[] = [
+    [86, 160, 211, 255], [120, 186, 120, 255], [229, 170, 90, 255], [180, 130, 200, 255],
+    [214, 120, 130, 255], [90, 190, 180, 255], [200, 190, 100, 255], [140, 150, 220, 255],
+];
+const CHARGER: Rgba = [76, 175, 80, 255];
+const ROBOT: Rgba = [255, 255, 255, 255];
+const ROBOT_INSIDE: Rgba = [41, 182, 246, 255];
+const SCALE = 3;
+
+/** Decodes a binary map: the scene, and a flat PNG image of it. */
+export function renderMap(raw: Buffer, model: string, key?: string): RenderedMap {
+    const { scene, mapId } = sceneOf(raw, model, key);
+    const cells = Buffer.from(scene.cells, "base64");
+    const width = scene.width * SCALE;
+    const height = scene.height * SCALE;
+    const rgba = Buffer.alloc(width * height * 4);
+
+    const put = (x: number, y: number, color: Rgba) => {
+        x = Math.round(x); y = Math.round(y);
+        if (x < 0 || y < 0 || x >= width || y >= height) return;
+        const i = (y * width + x) * 4;
+        const alpha = color[3] / 255;
+        for (let c = 0; c < 3; c++) rgba[i + c] = Math.round(color[c] * alpha + rgba[i + c] * (1 - alpha));
+        rgba[i + 3] = Math.max(rgba[i + 3], color[3]);
+    };
+
+    for (let row = 0; row < scene.height; row++) {
+        for (let col = 0; col < scene.width; col++) {
+            const cell = cells[row * scene.width + col];
+            if (cell === CELL_OUTSIDE) continue;
+            const color = cell === CELL_WALL ? WALL : cell === CELL_FLOOR ? FLOOR : ROOMS[(cell - 1) % ROOMS.length];
+            for (let dy = 0; dy < SCALE; dy++) for (let dx = 0; dx < SCALE; dx++) put(col * SCALE + dx, row * SCALE + dy, color);
+        }
+    }
+
+    for (const line of scene.path) {
+        for (let i = 2; i < line.length; i += 2) {
+            const [x0, y0, x1, y1] = [line[i - 2] * SCALE, line[i - 1] * SCALE, line[i] * SCALE, line[i + 1] * SCALE];
+            const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+            for (let s = 0; s <= steps; s++) put(x0 + (x1 - x0) * s / steps, y0 + (y1 - y0) * s / steps, PATH);
+        }
+    }
+
+    const disc = (center: Point, radius: number, color: Rgba) => {
+        for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+            if (dx * dx + dy * dy <= radius * radius) put(center.x + dx, center.y + dy, color);
+        }
+    };
+    const scaled = (p: Point) => ({ x: p.x * SCALE, y: p.y * SCALE });
+    const percent = (p: Point) => ({ x: Math.round(p.x / scene.width * 1000) / 10, y: Math.round(p.y / scene.height * 1000) / 10 });
+
+    if (scene.charger) disc(scaled(scene.charger), 2 * SCALE, CHARGER);
+    if (scene.robot) {
+        disc(scaled(scene.robot), 2 * SCALE + 1, ROBOT);
+        disc(scaled(scene.robot), 2 * SCALE - 1, ROBOT_INSIDE);
+    }
 
     return {
         image: encodePng(width, height, rgba).toString("base64"),
         width,
         height,
-        rooms,
-        robot: hasRobot ? percent(robot) : undefined,
-        charger: hasCharger ? percent(charger) : undefined,
-        mapId: frame.mapId,
+        rooms: scene.rooms.map((room) => ({ id: room.id, name: room.name, ...percent(room) })),
+        robot: scene.robot && percent(scene.robot),
+        charger: scene.charger && percent(scene.charger),
+        mapId,
+        scene,
     };
 }

@@ -110,7 +110,7 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
                     <>
                         {state && (
                             <SettingsSection title="Carte" description="Lue depuis le compte Xiaomi, où le robot l’envoie après chaque nettoyage.">
-                                <VacuumMap id={id} onSignIn={(then) => setAccount({ purpose: "login", then })} />
+                                <VacuumMap id={id} name={name} onSignIn={(then) => setAccount({ purpose: "login", then })} />
                             </SettingsSection>
                         )}
                         {fanSpeeds.length > 0 && state && (

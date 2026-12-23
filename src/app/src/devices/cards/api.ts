@@ -1,4 +1,5 @@
 import ApiClient from "../../api-client";
+import type { MapScene } from "./map/IsoMap";
 
 /**
  * Calls made by the device cards. They throw on failure without showing
@@ -59,6 +60,8 @@ export interface VacuumMap {
     rooms?: Array<{ id: number; name: string; x: number; y: number }>;
     robot?: { x: number; y: number };
     charger?: { x: number; y: number };
+    /** The map to draw (rooms, walls, path…). */
+    scene?: MapScene;
 }
 
 export interface CloudVacuum {
