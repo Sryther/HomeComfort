@@ -6,6 +6,7 @@ import DatabaseInstance from "./data/database-instance";
 import { log } from "./lib/logger";
 import CRONManager from "./lib/api/CRONManager";
 import { startEventRetention } from "./lib/api/EventRetention";
+import { resumePowerfulRuns } from "./api/air/daikin/powerful";
 
 async function start(): Promise<void> {
     const scopeBoot = "BOOT";
@@ -45,6 +46,8 @@ async function start(): Promise<void> {
             log.info(cronScope, "Initializing scheduler");
             await CRONManager.launchJobs();
             log.info(cronScope, "Scheduler started");
+            // "Puissant" runs in progress when the server stopped.
+            await resumePowerfulRuns();
         } catch (err) {
             log.error(cronScope, "Scheduler initialization failed", err);
         }

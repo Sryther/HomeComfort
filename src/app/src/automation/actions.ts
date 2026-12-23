@@ -54,6 +54,12 @@ function deviceChoices(device: HomeDevice): Array<Omit<ActionChoice, "group">> {
                 { key: key("on"), label: `Allumer ${name}`, build: () => post("DaikinAirConditioner", id, route, { power: true }, `Allumer ${name}`) },
                 { key: key("off"), label: `Éteindre ${name}`, build: () => post("DaikinAirConditioner", id, route, { power: false }, `Éteindre ${name}`) },
                 {
+                    key: key("powerful"),
+                    label: `Mode Puissant sur ${name}`,
+                    parameter: { label: "Durée", unit: "min", min: 5, max: 60, step: 5, initial: 20 },
+                    build: (value = 20) => post("DaikinAirConditioner", id, `/api/air/daikin/${id}/powerful`, { minutes: value }, `Mode Puissant sur ${name} pendant ${value} min`),
+                },
+                {
                     key: key("temperature"),
                     label: `Allumer ${name} à une température`,
                     parameter: { label: "Température", unit: "°C", min: 10, max: 32, step: 0.5, initial: 21 },
@@ -170,6 +176,11 @@ export function describeAction(action: Action, devices: HomeDevice[], scenes: Sc
         if (verb === "PUT" && new RegExp(`/${device!.id}/?$`).test(route)) return `Modifier la configuration de ${name}`;
         if (/\/history\/[^/]+\/restore$/.test(route)) return `Restaurer une configuration de ${name}`;
         if (/\/air\/daikin\/[^/]+\/set-values$/.test(route)) {
+            if (args.specialMode) {
+                const labels: Record<string, string> = { POWERFUL: "le mode Puissant", ECONO: "le mode Éco", STREAMER: "la purification" };
+                const label = labels[args.specialMode] ?? `le mode ${args.specialMode}`;
+                return `${args.specialModeActive === false ? "Arrêter" : "Activer"} ${label} sur ${name}`;
+            }
             if (args.power === false) return `Éteindre ${name}`;
             const parts: string[] = [];
             if (args.targetTemperature !== undefined) parts.push(`à ${formatNumber(args.targetTemperature)} °C`);
@@ -177,7 +188,10 @@ export function describeAction(action: Action, devices: HomeDevice[], scenes: Sc
             if (args.power === true) return [`Allumer ${name}`, ...parts].join(" ");
             if (parts.length > 0) return `Régler ${name} ${parts.join(" ")}`;
         }
-        if (/\/air\/daikin\/[^/]+\/leds$/.test(route)) return `${args.enabled ? "Allumer" : "Éteindre"} les voyants de ${name}`;
+        if (/\/air\/daikin\/[^/]+\/leds$/.test(route)) return `${args.enabled ? "Allumer" : "Éteindre"} le voyant du module Wi-Fi de ${name}`;
+        if (/\/air\/daikin\/[^/]+\/powerful$/.test(route)) {
+            return args.enabled === false ? `Arrêter le mode Puissant de ${name}` : `Mode Puissant sur ${name} pendant ${args.minutes ?? 20}\u00a0min`;
+        }
         if (/\/light\/hue\/.*\/state$/.test(route)) {
             const off = args.power === "off" || args.on === false;
             if (off) return `Éteindre ${name}`;

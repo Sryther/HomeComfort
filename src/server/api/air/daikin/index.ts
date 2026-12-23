@@ -13,7 +13,9 @@ const acValues = {
     properties: {
         power: { type: "boolean" },
         mode: { type: "string", enum: ["AUTO", "AUTO1", "AUTO2", "DEHUMDID", "COLD", "HOT", "FAN"] },
-        specialMode: { type: "string", enum: ["STREAMER", "POWERFUL", "ECONO"] },
+        specialMode: { type: "string", enum: ["STREAMER", "POWERFUL", "ECONO"], description: "Special mode to turn on or off (with `specialModeActive`)." },
+        specialModeActive: { type: "boolean", description: "Turn the special mode on (default) or off." },
+        minutes: { type: "integer", minimum: 5, maximum: 60, description: "POWERFUL only: duration, 20 minutes by default." },
         targetTemperature: { type: "number", example: 21 },
         targetHumidity: { oneOf: [{ type: "number" }, { type: "string" }] },
         fanRate: { type: "string", enum: ["AUTO", "SILENCE", "LEVEL_1", "LEVEL_2", "LEVEL_3", "LEVEL_4", "LEVEL_5"] },
@@ -43,8 +45,20 @@ describe(ActionsAPI.setValues, {
 });
 router.put("/:id/set-values", ActionsAPI.setValues);
 router.post("/:id/set-values", ActionsAPI.setValues);
+router.post("/:id/powerful", describe(ActionsAPI.powerful, {
+    summary: "Turn the powerful mode (fast heating or cooling for a limited time) on or off",
+    description: "Uses the unit's POWERFUL special mode and turns it off after `minutes`; units that refuse it get the fan at its highest speed and a target temperature 3 °C further instead, then their previous settings back. Turns the unit on if it is off.",
+    body: {
+        type: "object",
+        properties: {
+            enabled: { type: "boolean", description: "false to stop it; true by default." },
+            minutes: { type: "integer", minimum: 5, maximum: 60, description: "Duration, 20 minutes by default." },
+        },
+    },
+    responses: { "200": { description: "State of the powerful mode: `{ active, method, startedAt, until }`" }, "404": { description: "Air conditioner not found" } },
+}));
 router.post("/:id/leds", describe(ActionsAPI.enableLEDs, {
-    summary: "Turn the LEDs of the Wi-Fi adapter on or off",
+    summary: "Turn the LED of the Wi-Fi adapter on or off (the lamps of the indoor unit cannot be reached by the local API)",
     body: {
         type: "object",
         required: ["enabled"],

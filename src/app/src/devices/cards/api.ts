@@ -11,6 +11,8 @@ export const airApi = {
     information: async (id: string) => (await api().get(`/air/daikin/${id}/information`)).data,
     setValues: (id: string, values: Record<string, unknown>) => api().post(`/air/daikin/${id}/set-values`, values),
     setLeds: (id: string, enabled: boolean) => api().post(`/air/daikin/${id}/leds`, { enabled }),
+    /** "Puissant" on (for `minutes`) or off; answers its state. */
+    powerful: async (id: string, enabled: boolean, minutes?: number) => (await api().post(`/air/daikin/${id}/powerful`, { enabled, minutes })).data,
 };
 
 export const lightApi = {

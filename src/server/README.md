@@ -132,3 +132,23 @@ with a key Helix does not know answer 501. Roborock robots: the parsed map, as b
 - `POST /api/cleaning/roborocks/devices/:id/command` `{ method, params }`: a raw miIO command, to explore a
   robot (`get_properties` with `[{"did":"x","siid":2,"piid":2}]` on a MIoT robot).
 - `GET /api/cleaning/roborocks/browse`: the miIO devices answering on the local network.
+
+### Daikin air conditioners
+
+The units are reached through the local HTTP API of their Wi-Fi adapter (BRP069…), with
+[daikin-controller](https://www.npmjs.com/package/daikin-controller) 2.x. One connection is kept per
+address, without polling; the consumption readings are read at most every 10 minutes.
+
+- `POST /api/air/daikin/:id/set-values`: power, mode, target temperature and humidity, fan; or a special
+  mode with `specialMode` (`ECONO`, `STREAMER`, `POWERFUL`) and `specialModeActive` (`true` by default).
+- `POST /api/air/daikin/:id/powerful` `{ enabled?: boolean, minutes?: number }`: "Puissant", a fast heating
+  or cooling for 5 to 60 minutes (20 by default), turning the unit on if it is off. Helix uses the unit's
+  POWERFUL special mode (which Daikin units also end by themselves after about 20 minutes) and turns it off
+  when the duration is over. A unit that refuses it gets a boost instead: the fan at its highest speed and
+  the target temperature 3 °C further (at most 30 °C when heating, at least 18 °C when cooling); its previous
+  settings are put back at the end, unless they were changed meanwhile. The runs in progress are kept in the
+  database (`daikinpowerfulruns`), so they still end after a restart of the server. `GET …/information`
+  gives the state in `powerful: { active, method, startedAt, until }`.
+- `POST /api/air/daikin/:id/leds` `{ enabled }`: the LED of the **Wi-Fi adapter**. The local API cannot reach
+  the lamps of the indoor unit itself (the operation lamp is dimmed with the remote control, on the models
+  that allow it).
