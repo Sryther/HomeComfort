@@ -1,61 +1,78 @@
-import * as miio from 'miio';
-import {Request, Response, NextFunction} from "express";
-
 import Roborock from "../../../../data/models/cleaning/roborock/Roborock";
-import CapabilitiesApi from "./capabilities";
-import MapApi from "./map";
 import CRUDRouting from "../../../../lib/api/CRUDRouting";
 import { describe } from "../../../../lib/api/openapi";
+import Actions from "./Actions";
 
 const router = CRUDRouting.createRouter(new CRUDRouting.CRUDRouter<typeof Roborock>(Roborock));
 
-router.get('/:id/info', describe(async (req: Request, res: Response, next: NextFunction) => {
-    try {
-        const roborock = await Roborock.findById(req.params.id);
+const errors = {
+    "404": { description: "Robot (or value) not found" },
+    "501": { description: "Robot model not supported yet" },
+    "502": { description: "The robot refused the command" },
+    "504": { description: "The robot did not answer" },
+};
 
-        if (roborock) {
-            const device = await miio.device({ address: roborock.ip, token: roborock.token });
-
-            return res.status(200).json(device);
-        }
-
-        return res.sendStatus(404);
-    } catch (e) {
-        return res.status(500).send(e);
-    }
-}, { summary: "Connect to the robot and return its miIO device information" }));
-
-router.get('/:id/capabilities', describe(CapabilitiesApi.getCapabilities, {
-    summary: "List the actions supported by the robot",
+router.get("/:id/info", describe(Actions.info, {
+    summary: "Ask the robot about itself (miIO.info: model, firmware, network)",
+    responses: { "200": { description: "Information given by the robot" }, ...errors },
 }));
-router.post('/:id/capabilities/control', describe(CapabilitiesApi.ControlApi.doAction, {
-    summary: "Send an action to the robot (start, stop, pause, go to dock, spot cleaning, fan speed…)",
+router.get("/:id/capabilities", describe(Actions.capabilities, {
+    summary: "List the actions supported by the robot",
+    responses: { "200": { description: "Names of the actions" }, ...errors },
+}));
+router.post("/:id/capabilities/control", describe(Actions.control, {
+    summary: "Send an action to the robot (start, pause, resume, stop, dock, locate, fan speed)",
+    description: "Works with the Roborock robots (miIO commands) and the MIoT robots such as the Xiaomi Robot Vacuum X20 Max. The names of the first version (`app_start`, `app_pause`, `app_stop`, `app_charge`) are still accepted.",
     body: {
         type: "object",
         required: ["action"],
         properties: {
-            action: { type: "string", description: "miIO command, or device method when `advancedCommand` is true", example: "app_start" },
-            data: { description: "Argument of the action (e.g. the fan speed)" },
-            advancedCommand: { type: "boolean", description: "Call the device method named `action` instead of a raw miIO command" },
+            action: { type: "string", enum: ["start", "pause", "resume", "stop", "dock", "locate", "fanSpeed", "app_start", "app_pause", "app_stop", "app_charge"], example: "start" },
+            data: { description: "`fanSpeed` only: the speed, one of the `fanSpeeds` values of the state" },
             cronExpression: { type: "string", description: "Schedule the action instead of running it now." },
         },
     },
-    responses: { "200": { description: "Result of the action" }, "404": { description: "Robot or action not found" } },
+    responses: { "200": { description: "State of the robot after the action" }, "400": { description: "Missing or unknown fan speed" }, ...errors },
 }));
-router.get('/:id/capabilities/state', describe(CapabilitiesApi.StateApi.getState, {
-    summary: "Read the full state of the robot",
+router.get("/:id/capabilities/state", describe(Actions.state, {
+    summary: "Read the state of the robot",
+    description: "`activity` (cleaning, paused, returning, charging, docked, idle, error, other), `label` (in French), `batteryLevel`, `fanSpeed` and `fanSpeeds`, `errorCode`/`errorLabel`, `resumable`, and `cleaning`/`charging` for the clients of the first version.",
+    responses: { "200": { description: "State of the robot" }, ...errors },
 }));
-router.get('/:id/capabilities/state/:data', describe(CapabilitiesApi.StateApi.getSpecificState, {
+router.get("/:id/capabilities/state/:data", describe(Actions.stateValue, {
     summary: "Read one value of the robot state",
-    params: { data: "Name of the state value (e.g. `batteryLevel`, `cleaning`, `fanSpeed`)" },
+    params: { data: "Name of the state value (e.g. `batteryLevel`, `activity`, `fanSpeed`)" },
+}));
+router.post("/:id/command", describe(Actions.command, {
+    summary: "Send a raw miIO command to the robot (advanced)",
+    description: "For example `get_properties` with `[{\"did\":\"x\",\"siid\":2,\"piid\":2}]` on a MIoT robot, or `get_status` on a Roborock.",
+    body: { type: "object", required: ["method"], properties: { method: { type: "string" }, params: { description: "Parameters, `[]` by default" } } },
+    responses: { "200": { description: "`{ result }`: the answer of the robot" }, ...errors },
 }));
 
-router.get('/:id/map', describe(MapApi.getMap, {
-    summary: "Download and parse the current cleaning map (through the Xiaomi cloud)",
-    query: [
-        { name: "username", description: "Xiaomi account username" },
-        { name: "password", description: "Xiaomi account password" },
-    ],
+router.get("/:id/map", describe(Actions.map, {
+    summary: "Read the current map of the robot, through the Xiaomi cloud",
+    description: "Needs a Xiaomi cloud session (see /api/xiaomi/cloud). MIoT robots made by Dreame (such as the X20 Max): `{ format: \"image\", image (PNG, base64), width, height, rooms, robot, charger }`, positions in % of the image. Roborock robots: `{ format: \"roborock\", map }`.",
+    responses: {
+        "200": { description: "The map" },
+        "401": { description: "Not signed in to the Xiaomi cloud" },
+        "404": { description: "No map yet, or robot not in the Xiaomi account" },
+        "501": { description: "Map format not supported (encrypted)" },
+        "502": { description: "The robot refused the command" },
+        "504": { description: "The robot did not answer" },
+    },
+}));
+router.post("/:id/cloud-token", describe(Actions.tokenFromCloud, {
+    summary: "Take the token of the robot from the Xiaomi account (signed in through /api/xiaomi/cloud)",
+    body: {
+        type: "object",
+        required: ["did"],
+        properties: {
+            did: { type: "string", description: "Id of the device in the Xiaomi account (`GET /api/xiaomi/cloud/devices`)" },
+            updateAddress: { type: "boolean", description: "Also take the IP address known by the Xiaomi account" },
+        },
+    },
+    responses: { "200": { description: "`{ ip, model, name }` (the token is not given back)" }, "401": { description: "Not signed in" }, "404": { description: "Robot not found" } },
 }));
 
 export default router;

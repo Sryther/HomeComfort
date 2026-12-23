@@ -5,11 +5,19 @@ import Event from "../../../../data/models/event/Event";
 import {HelixRequest} from "../add-properties-to-request";
 import _ from "lodash";
 
+/** Never written to the history: identifiers, codes and tokens. */
+const SECRET_FIELDS = ["password", "passwd", "code", "token", "ticket", "ssecurity", "serviceToken"];
+
+/** Requests that are not recorded at all: the sign-in to the Xiaomi account. */
+const isPrivateRequest = (path: string) => path === "/api/xiaomi/cloud" || path.startsWith("/api/xiaomi/cloud/");
+
+const withoutSecrets = (body: any) => _.omitBy(Object.assign({}, body), (_value, key) => SECRET_FIELDS.includes(key));
+
 const saveEventsInterceptor = async (req: HelixRequest, res: Response, next: NextFunction) => {
     try {
         // Managing the history itself (e.g. clearing it) is not recorded in it.
         const isHistoryRequest = req.path === "/api/event" || req.path.startsWith("/api/event/");
-        if (req.method === "GET" || isHistoryRequest || (!_.isNil(req.header("helix")) && req.header("helix") === "self")) {
+        if (req.method === "GET" || isHistoryRequest || isPrivateRequest(req.path) || (!_.isNil(req.header("helix")) && req.header("helix") === "self")) {
             next();
             return;
         }
@@ -19,7 +27,7 @@ const saveEventsInterceptor = async (req: HelixRequest, res: Response, next: Nex
             deviceType: req.deviceType,
             httpVerb: req.method,
             route: req.originalUrl,
-            args: Object.assign({}, req.body),
+            args: withoutSecrets(req.body),
             date: moment().valueOf()
         });
 

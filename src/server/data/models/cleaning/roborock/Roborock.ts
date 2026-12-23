@@ -1,6 +1,7 @@
 import {Document, model, Schema} from 'mongoose';
 
 import Models from '../../../../lib/xiaomi/models';
+import { MIOT_VACUUMS } from '../../../../lib/xiaomi/vacuum/MiotVacuum';
 import IXiaomiDevice from '../../IXiaomiDevice';
 import { roomField } from "../../room";
 
@@ -29,8 +30,8 @@ export interface RoborockDocument extends IXiaomiDevice, Document {
  * - `name` (String, required): The name assigned to the Roborock device, used for identification.
  * - `token` (String, optional): The token associated with the Roborock device for authentication purposes.
  * - `ip` (String, optional): The IP address of the Roborock device, used for network communication.
- * - `type` (String, required): The model type of the Roborock device. It must be one of the predefined
- *   keys in the `Models` object. Defaults to "default".
+ * - `type` (String, required): The model of the robot (a MIoT model such as `xiaomi.vacuum.d109gl`, or a
+ *   Roborock model of the `Models` table), or "default" (the default) to ask the robot for it.
  */
 const RoborockSchema = new Schema<RoborockDocument>({
     name: {
@@ -41,7 +42,7 @@ const RoborockSchema = new Schema<RoborockDocument>({
     room: roomField,
     token: {
         title: "Jeton miIO",
-        description: "Jeton de 32 caractères hexadécimaux du robot.",
+        description: "Jeton de 32 caractères hexadécimaux du robot. Les robots récents ne le donnent plus : il se récupère depuis le compte Xiaomi (par exemple avec Xiaomi Cloud Tokens Extractor).",
         type: String,
         required: false
     },
@@ -53,8 +54,9 @@ const RoborockSchema = new Schema<RoborockDocument>({
     },
     type: {
         title: "Modèle",
+        description: "Laissez « default » : le modèle est demandé au robot. À choisir seulement si la détection échoue.",
         type: String,
-        enum: Object.keys(Models),
+        enum: ["default", ...Object.keys(MIOT_VACUUMS), ...Object.keys(Models).filter((model) => model !== "default")],
         default: "default",
         required: true
     }

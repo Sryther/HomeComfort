@@ -80,6 +80,59 @@ use, sorted by name (the app suggests them in the edition form, where the
   `{ total, done, failed }`, `failed` being the descriptions (or routes) of
   the actions that failed, so that the app can say which ones.
 
+### Robot vacuums (Xiaomi, Roborock)
+
+The robots are driven on the local network with the miIO protocol (UDP 54321), by Helix's own client
+(`lib/xiaomi/miio`): it needs the IP address and the token of the robot. The model is asked to the robot
+(`miIO.info`) and picks the driver (`lib/xiaomi/vacuum`):
+
+- **MIoT robots**, such as the Xiaomi Robot Vacuum X20 Max (`xiaomi.vacuum.d109gl`): properties and actions
+  numbered by service, from the MIoT specification of the model. Another model is added with one entry in
+  `MIOT_VACUUMS` (`lib/xiaomi/vacuum/MiotVacuum.ts`), from its specification on miot-spec.org.
+- **Roborock robots** (`rockrobo.vacuum.*`, `roborock.vacuum.*`): their own commands (`get_status`, `app_start`…).
+
+Recent robots do not give their token on the network: it is read from the Xiaomi account, from the app
+(details of the robot, « Jeton du robot ») or with the API below. It changes when the robot is reset or
+paired again.
+
+#### Xiaomi account
+
+Helix signs in to the Xiaomi account (Mi Home / Xiaomi Home) to read the tokens and the maps
+(`lib/xiaomi/cloud`). By QR code, scanned with the Xiaomi Home app, or with the identifier and the
+password, then a code sent by e-mail or SMS when Xiaomi asks for one.
+
+- The identifier, the password and the code are only sent to Xiaomi: they are never stored, logged or
+  written in the history (the `/api/xiaomi/cloud` requests are not recorded, and the `password`, `code`,
+  `token`… fields are left out of the recorded arguments of the other requests).
+- The session is kept in the memory of the server only: it ends when the server restarts, or with
+  `DELETE /api/xiaomi/cloud/session`. Sign in again to renew a token or read a map.
+- Only the token of the robot is saved, in the robot itself (the previous configuration can be restored,
+  as after an edit).
+
+Routes: `POST /api/xiaomi/cloud/login` `{ username, password }` (answers `401 { twoFactor, url }` when a
+code is needed), `POST /api/xiaomi/cloud/login/code` `{ url, code }`, `POST /api/xiaomi/cloud/login/qr`
+then `GET /api/xiaomi/cloud/login/qr/:id`, `GET|DELETE /api/xiaomi/cloud/session`,
+`GET /api/xiaomi/cloud/devices?kind=vacuum` (without the tokens), and
+`POST /api/cleaning/roborocks/devices/:id/cloud-token` `{ did, updateAddress? }`.
+
+#### Map
+
+`GET /api/cleaning/roborocks/devices/:id/map` (Xiaomi session needed): the robot gives the name of the map
+it uploaded to the Xiaomi cloud, Helix downloads and decodes it. Robots made by Dreame, such as the X20 Max:
+`scene` (grid of cells: rooms, walls and furniture; path of the last cleaning; robot and base; names and areas
+of the rooms), which the app draws in 3D (isometric view) or from above, and a flat PNG image
+(`lib/xiaomi/vacuum/map/DreameMap.ts`, format as documented by vacuum-map-parser-dreame). Maps encrypted
+with a key Helix does not know answer 501. Roborock robots: the parsed map, as before.
+
+- `GET /api/cleaning/roborocks/devices/:id/capabilities/state`: `activity`, `label`, `batteryLevel`,
+  `fanSpeed`/`fanSpeeds`, `errorCode`/`errorLabel`, `resumable`…
+- `POST /api/cleaning/roborocks/devices/:id/capabilities/control` `{ action, data? }`: `start`, `pause`,
+  `resume`, `stop`, `dock`, `locate`, `fanSpeed` (with the speed in `data`). `app_start`, `app_pause`,
+  `app_stop` and `app_charge` are still accepted, so the existing schedules and scenes keep working.
+- `POST /api/cleaning/roborocks/devices/:id/command` `{ method, params }`: a raw miIO command, to explore a
+  robot (`get_properties` with `[{"did":"x","siid":2,"piid":2}]` on a MIoT robot).
+- `GET /api/cleaning/roborocks/browse`: the miIO devices answering on the local network.
+
 ### Daikin air conditioners
 
 The units are reached through the local HTTP API of their Wi-Fi adapter (BRP069…), with

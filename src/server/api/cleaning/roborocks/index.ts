@@ -1,22 +1,25 @@
 import * as express from 'express';
-import * as miio from 'miio';
-import {Request, Response, NextFunction} from "express";
+import { Request, Response } from "express";
 
 import DevicesApi from './devices';
 import { describe, describeRouter } from "../../../lib/api/openapi";
+import { discover } from "../../../lib/xiaomi/miio/MiioClient";
 
-const router = describeRouter(express.Router(), { tag: "Cleaning - Roborock" });
+const router = describeRouter(express.Router(), { tag: "Cleaning - Xiaomi robot vacuums" });
 
 router.use('/devices', DevicesApi);
 
-router.get('/browse', describe(async (req: Request, res: Response, next: NextFunction) => {
+router.get('/browse', describe(async (req: Request, res: Response) => {
     try {
-        const devices = miio.browse();
-
-        res.status(200).send(devices);
-    } catch (e) {
-        return res.status(500).send(e);
+        const seconds = Math.min(10, Math.max(1, Number(req.query.seconds) || 3));
+        return res.status(200).send(await discover(seconds * 1000));
+    } catch (e: any) {
+        return res.status(500).send(e?.message ?? String(e));
     }
-}, { summary: "Browse the Xiaomi (miIO) devices on the local network" }));
+}, {
+    summary: "Look for the Xiaomi (miIO) devices on the local network",
+    description: "Recent devices do not give their token: it is read from the Xiaomi account (see /api/xiaomi/cloud and POST /devices/{id}/cloud-token).",
+    query: [{ name: "seconds", description: "How long to listen, 3 seconds by default (1 to 10)" }],
+}));
 
 export default router;

@@ -45,6 +45,8 @@ export interface DeviceDetails {
     information: Array<[string, React.ReactNode]>;
     /** Advanced settings (modes, color…). */
     settings?: React.ReactNode;
+    /** Settings shown even when the device does not answer (e.g. how to renew its access). */
+    access?: React.ReactNode;
     /** The resource edited by "Modifier". */
     resource: EditableResource;
 }
@@ -197,9 +199,12 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                     </>
                 }
             >
-                {details.settings && !offline && (
+                {((details.settings && !offline) || details.access) && (
                     <>
-                        <Stack spacing={2.5}>{details.settings}</Stack>
+                        <Stack spacing={2.5}>
+                            {!offline && details.settings}
+                            {details.access}
+                        </Stack>
                         <Divider sx={{ my: 2.5 }} />
                     </>
                 )}

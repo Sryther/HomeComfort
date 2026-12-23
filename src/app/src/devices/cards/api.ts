@@ -1,4 +1,5 @@
 import ApiClient from "../../api-client";
+import type { MapScene } from "./map/IsoMap";
 
 /**
  * Calls made by the device cards. They throw on failure without showing
@@ -36,8 +37,70 @@ export const projectorApi = {
     powerOff: (id: string) => api().post(`/video-projector/viewsonic/${id}/power-off`),
 };
 
+export type VacuumAction = "start" | "pause" | "resume" | "stop" | "dock" | "locate" | "fanSpeed";
+
 export const vacuumApi = {
     state: async (id: string) => (await api().get(`/cleaning/roborocks/devices/${id}/capabilities/state`)).data,
-    control: (id: string, action: "app_start" | "app_pause" | "app_stop" | "app_charge") =>
-        api().post(`/cleaning/roborocks/devices/${id}/capabilities/control`, { action }),
+    /** Runs an action; answers the state of the robot afterwards. */
+    control: async (id: string, action: VacuumAction, data?: number) =>
+        (await api().post(`/cleaning/roborocks/devices/${id}/capabilities/control`, { action, data })).data,
+    /** The current map, read through the Xiaomi account. */
+    map: async (id: string): Promise<VacuumMap> => (await api().get(`/cleaning/roborocks/devices/${id}/map`, { timeout: 60000 })).data,
+    /** Takes the token (and the address, if asked) of the robot from the Xiaomi account. */
+    tokenFromCloud: async (id: string, did: string, updateAddress: boolean) =>
+        (await api().post(`/cleaning/roborocks/devices/${id}/cloud-token`, { did, updateAddress })).data,
 };
+
+export interface VacuumMap {
+    format: "image" | "roborock";
+    updatedAt: string;
+    /** PNG, base64 (format "image"). */
+    image?: string;
+    width?: number;
+    height?: number;
+    /** Positions in % of the image. */
+    rooms?: Array<{ id: number; name: string; x: number; y: number }>;
+    robot?: { x: number; y: number };
+    charger?: { x: number; y: number };
+    /** The map to draw (rooms, walls, path…). */
+    scene?: MapScene;
+}
+
+export interface CloudVacuum {
+    did: string;
+    name: string;
+    model: string;
+    modelName?: string;
+    ip?: string;
+    online?: boolean;
+    hasToken: boolean;
+    supported: boolean;
+}
+
+export type QrLogin = { id: string; image: string; expiresAt: string };
+export type QrStatus = "pending" | "connected" | "expired" | "failed";
+
+/**
+ * Sign-in to the Xiaomi account: the identifiers only go through the Helix
+ * server to Xiaomi, which keeps the session in memory only.
+ */
+export const xiaomiApi = {
+    session: async (): Promise<{ connected: boolean; since?: string }> => (await api().get("/xiaomi/cloud/session")).data,
+    login: async (username: string, password: string) => (await api().post("/xiaomi/cloud/login", { username, password }, { timeout: 30000 })).data,
+    loginWithCode: async (url: string, code: string) => (await api().post("/xiaomi/cloud/login/code", { url, code }, { timeout: 30000 })).data,
+    startQr: async (): Promise<QrLogin> => (await api().post("/xiaomi/cloud/login/qr")).data,
+    qrStatus: async (id: string): Promise<QrStatus> => (await api().get(`/xiaomi/cloud/login/qr/${id}`)).data.status,
+    cancelQr: (id: string) => api().delete(`/xiaomi/cloud/login/qr/${id}`),
+    logout: () => api().delete("/xiaomi/cloud/session"),
+    vacuums: async (refresh = false): Promise<CloudVacuum[]> =>
+        (await api().get("/xiaomi/cloud/devices", { params: { kind: "vacuum", ...(refresh ? { refresh: "true" } : {}) }, timeout: 60000 })).data,
+};
+
+/** The message of a failed call: the server's own, else `fallback`. */
+export function errorMessage(error: any, fallback: string): string {
+    const data = error?.response?.data;
+    if (data && typeof data === "object" && typeof data.message === "string") return data.message;
+    if (typeof data === "string" && data.length > 0 && data.length < 300 && !data.trimStart().startsWith("<")) return data;
+    if (!error?.response) return "Le serveur Helix ne répond pas.";
+    return fallback;
+}

@@ -95,8 +95,8 @@ function deviceChoices(device: HomeDevice): Array<Omit<ActionChoice, "group">> {
         case "vacuum": {
             const route = `/api/cleaning/roborocks/devices/${id}/capabilities/control`;
             return [
-                { key: key("start"), label: `Lancer le nettoyage avec ${name}`, build: () => post("Roborock", id, route, { action: "app_start" }, `Lancer le nettoyage avec ${name}`) },
-                { key: key("dock"), label: `Renvoyer ${name} à sa base`, build: () => post("Roborock", id, route, { action: "app_charge" }, `Renvoyer ${name} à sa base`) },
+                { key: key("start"), label: `Lancer le nettoyage avec ${name}`, build: () => post("Roborock", id, route, { action: "start" }, `Lancer le nettoyage avec ${name}`) },
+                { key: key("dock"), label: `Renvoyer ${name} à sa base`, build: () => post("Roborock", id, route, { action: "dock" }, `Renvoyer ${name} à sa base`) },
             ];
         }
     }
@@ -210,6 +210,13 @@ export function describeAction(action: Action, devices: HomeDevice[], scenes: Sc
                 app_pause: `Mettre ${name} en pause`,
                 app_stop: `Arrêter ${name}`,
                 app_charge: `Renvoyer ${name} à sa base`,
+                start: `Lancer le nettoyage avec ${name}`,
+                pause: `Mettre ${name} en pause`,
+                resume: `Reprendre le nettoyage avec ${name}`,
+                stop: `Arrêter ${name}`,
+                dock: `Renvoyer ${name} à sa base`,
+                locate: `Faire sonner ${name}`,
+                fanSpeed: `Changer la puissance d’aspiration de ${name}`,
             };
             if (sentences[args.action]) return sentences[args.action];
         }
