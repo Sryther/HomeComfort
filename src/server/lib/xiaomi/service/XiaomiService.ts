@@ -1,12 +1,12 @@
 import crypto from "crypto";
 import axios, { AxiosResponse } from "axios";
 import _ from "lodash";
-import miio from "miio";
 import { ungzip } from "node-gzip";
 
 import { RoborockDocument } from "../../../data/models/cleaning/roborock/Roborock";
 import IXiaomiDevice from "../../../data/models/IXiaomiDevice";
 import RRMapParser from "./RRMapParser";
+import { MiioClient } from "../miio/MiioClient";
 import Map from "../models/entities/map/Map";
 
 const XIAOMI_BASE_URL = "https://account.xiaomi.com";
@@ -176,7 +176,8 @@ class XiaomiService {
      * @param roborock
      */
     async getMap(roborock: RoborockDocument): Promise<any> {
-        const device = await miio.device({ address: roborock.ip, token: roborock.token });
+        const client = new MiioClient(String(roborock.ip), String(roborock.token));
+        const device = { miioCall: (method: string, params: unknown) => client.call<any[]>(method, params) };
         const country = await this.getDeviceCountry(roborock);
 
         const asyncLoopToGetMapParam = async () => {

@@ -1,4 +1,3 @@
-declare module 'miio';
 declare module 'nonce';
 declare module 'node-gzip';
 declare module 'is-mac-address';

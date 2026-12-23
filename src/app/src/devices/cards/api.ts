@@ -34,8 +34,11 @@ export const projectorApi = {
     powerOff: (id: string) => api().post(`/video-projector/viewsonic/${id}/power-off`),
 };
 
+export type VacuumAction = "start" | "pause" | "resume" | "stop" | "dock" | "locate" | "fanSpeed";
+
 export const vacuumApi = {
     state: async (id: string) => (await api().get(`/cleaning/roborocks/devices/${id}/capabilities/state`)).data,
-    control: (id: string, action: "app_start" | "app_pause" | "app_stop" | "app_charge") =>
-        api().post(`/cleaning/roborocks/devices/${id}/capabilities/control`, { action }),
+    /** Runs an action; answers the state of the robot afterwards. */
+    control: async (id: string, action: VacuumAction, data?: number) =>
+        (await api().post(`/cleaning/roborocks/devices/${id}/capabilities/control`, { action, data })).data,
 };

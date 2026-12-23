@@ -79,3 +79,26 @@ use, sorted by name (the app suggests them in the edition form, where the
 - `POST /scene/:id` runs every action of the scene and answers
   `{ total, done, failed }`, `failed` being the descriptions (or routes) of
   the actions that failed, so that the app can say which ones.
+
+### Robot vacuums (Xiaomi, Roborock)
+
+The robots are driven on the local network with the miIO protocol (UDP 54321), by Helix's own client
+(`lib/xiaomi/miio`): it needs the IP address and the token of the robot. The model is asked to the robot
+(`miIO.info`) and picks the driver (`lib/xiaomi/vacuum`):
+
+- **MIoT robots**, such as the Xiaomi Robot Vacuum X20 Max (`xiaomi.vacuum.d109gl`): properties and actions
+  numbered by service, from the MIoT specification of the model. Another model is added with one entry in
+  `MIOT_VACUUMS` (`lib/xiaomi/vacuum/MiotVacuum.ts`), from its specification on miot-spec.org.
+- **Roborock robots** (`rockrobo.vacuum.*`, `roborock.vacuum.*`): their own commands (`get_status`, `app_start`…).
+
+Recent robots do not give their token on the network: read it from the Xiaomi account, for example with
+Xiaomi Cloud Tokens Extractor. It changes when the robot is reset or paired again.
+
+- `GET /api/cleaning/roborocks/devices/:id/capabilities/state`: `activity`, `label`, `batteryLevel`,
+  `fanSpeed`/`fanSpeeds`, `errorCode`/`errorLabel`, `resumable`…
+- `POST /api/cleaning/roborocks/devices/:id/capabilities/control` `{ action, data? }`: `start`, `pause`,
+  `resume`, `stop`, `dock`, `locate`, `fanSpeed` (with the speed in `data`). `app_start`, `app_pause`,
+  `app_stop` and `app_charge` are still accepted, so the existing schedules and scenes keep working.
+- `POST /api/cleaning/roborocks/devices/:id/command` `{ method, params }`: a raw miIO command, to explore a
+  robot (`get_properties` with `[{"did":"x","siid":2,"piid":2}]` on a MIoT robot).
+- `GET /api/cleaning/roborocks/browse`: the miIO devices answering on the local network.

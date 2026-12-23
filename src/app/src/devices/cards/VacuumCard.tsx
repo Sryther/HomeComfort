@@ -1,31 +1,91 @@
 import React from "react";
-import { Box, Button, LinearProgress, Stack, Typography } from "@mui/material";
-import { CleaningServices, EvStation, Pause, PlayArrow, Stop } from "@mui/icons-material";
+import { Alert, Box, Button, Chip, LinearProgress, Stack, Typography } from "@mui/material";
+import { CleaningServices, EvStation, NotificationsActive, Pause, PlayArrow, Stop } from "@mui/icons-material";
 
 import { HomeDevice } from "../../home/homeDevices";
-import DeviceCard from "./DeviceCard";
-import { vacuumApi } from "./api";
+import DeviceCard, { SettingsSection } from "./DeviceCard";
+import { vacuumApi, VacuumAction } from "./api";
 import { useDeviceAction, usePolling } from "./hooks";
+import { formatNumber } from "./format";
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+type Activity = "cleaning" | "paused" | "returning" | "charging" | "docked" | "idle" | "error" | "other";
+
+interface VacuumState {
+    model?: string;
+    modelName?: string;
+    activity?: Activity;
+    label?: string;
+    batteryLevel?: number;
+    cleaning?: boolean;
+    charging?: boolean;
+    resumable?: boolean;
+    fanSpeed?: number;
+    fanSpeeds?: Array<{ value: number; label: string }>;
+    errorCode?: number;
+    errorLabel?: string;
+    cleanedArea?: number;
+    cleaningTime?: number;
+}
+
+/** Labels for a robot that only gives `cleaning`/`charging` (server older than the activities). */
+const fallbackLabel = (state: VacuumState) => state.cleaning ? "En nettoyage" : state.charging ? "En charge" : "À l’arrêt";
+
+const formatDuration = (seconds: number) => {
+    const minutes = Math.round(seconds / 60);
+    return minutes < 60 ? `${minutes}\u00a0min` : `${Math.floor(minutes / 60)}\u00a0h\u00a0${String(minutes % 60).padStart(2, "0")}`;
+};
 
 export default function VacuumCard({ device }: { device: HomeDevice }) {
     const { id, name, data } = device;
-    const { data: state, reach, refresh } = usePolling(() => vacuumApi.state(id), 10000);
+    const { data: state, setData, reach, refresh } = usePolling<VacuumState>(() => vacuumApi.state(id), 10000);
     const { pending, run } = useDeviceAction(name, refresh);
-    const battery: number | undefined = typeof state?.batteryLevel === "number" ? state.batteryLevel : undefined;
-    const cleaning = state?.cleaning === true;
-    const charging = state?.charging === true;
+
+    const battery = typeof state?.batteryLevel === "number" ? state.batteryLevel : undefined;
+    const activity: Activity = state?.activity ?? (state?.cleaning ? "cleaning" : state?.charging ? "charging" : "idle");
+    const atBase = activity === "charging" || activity === "docked";
+    const busy = pending !== null;
+
+    const act = (action: VacuumAction, messages: { success: string; failure: string }, value?: number) =>
+        run(action, async () => {
+            const next = await vacuumApi.control(id, action, value);
+            if (next && typeof next === "object") setData(next);
+        }, messages);
+
+    const start = () => act("start", { success: "nettoyage lancé", failure: "lancer le nettoyage" });
+    const resume = () => act("resume", { success: "nettoyage repris", failure: "reprendre le nettoyage" });
+    const pause = () => act("pause", { success: "en pause", failure: "mettre en pause" });
+    const stop = () => act("stop", { success: "arrêté", failure: "arrêter le robot" });
+    const dock = () => act("dock", { success: "retour à la base", failure: "renvoyer le robot à sa base" });
 
     const statusText = !state ? "Chargement…"
-        : [cleaning ? "En nettoyage" : charging ? "En charge" : "À l’arrêt", battery !== undefined ? `${battery} %` : null].filter(Boolean).join(" · ");
+        : [state.label ?? fallbackLabel(state), battery !== undefined ? `${battery}\u00a0%` : null].filter(Boolean).join(" · ");
 
-    const goHome = () => run("dock", async () => {
-        // It has to stop before going back to its base.
-        await vacuumApi.control(id, "app_stop");
-        await wait(3000);
-        await vacuumApi.control(id, "app_charge");
-    }, { success: "retour à la base", failure: "renvoyer le robot à sa base" });
+    const lastCleaning = [
+        state?.cleanedArea ? `${formatNumber(state.cleanedArea)}\u00a0m²` : null,
+        state?.cleaningTime ? formatDuration(state.cleaningTime) : null,
+    ].filter(Boolean).join(" · ");
+
+    const button = (label: string, icon: React.ReactElement, onClick: () => void, primary = false) => (
+        <Button variant={primary ? "contained" : "outlined"} size={primary ? "large" : "medium"} startIcon={icon} onClick={onClick} disabled={busy} fullWidth sx={{ minHeight: primary ? 52 : 48 }}>
+            {label}
+        </Button>
+    );
+
+    let buttons: React.ReactNode;
+    if (activity === "cleaning") {
+        buttons = <>{button("Pause", <Pause />, pause)}{button("Arrêter", <Stop />, stop)}{button("Base", <EvStation />, dock)}</>;
+    } else if (state?.resumable && !atBase) {
+        buttons = <>{button("Reprendre", <PlayArrow />, resume, true)}{button("Arrêter", <Stop />, stop)}{button("Base", <EvStation />, dock)}</>;
+    } else if (state?.resumable) {
+        // Recharging in the middle of a cleaning: it goes on by itself.
+        buttons = <>{button("Reprendre", <PlayArrow />, resume)}{button("Arrêter", <Stop />, stop)}</>;
+    } else if (activity === "returning") {
+        buttons = <>{button("Arrêter", <Stop />, stop)}{button("Nettoyer", <PlayArrow />, start)}</>;
+    } else {
+        buttons = <>{button("Nettoyer", <PlayArrow />, start, true)}{!atBase && button("Base", <EvStation />, dock)}</>;
+    }
+
+    const fanSpeeds = state?.fanSpeeds ?? [];
 
     return (
         <DeviceCard
@@ -33,10 +93,40 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
             name={name}
             room={device.room}
             reach={reach}
-            status={{ text: statusText, tone: !state ? "neutral" : cleaning ? "on" : "off" }}
+            status={{ text: statusText, tone: !state ? "neutral" : activity === "cleaning" || activity === "returning" ? "on" : "off" }}
             details={{
                 resource: { path: "cleaning/roborocks/devices", id, name },
-                information: [["Adresse IP", data.ip], ["Modèle", data.type]],
+                information: [
+                    ["Adresse IP", data.ip],
+                    ["Modèle", state?.modelName ? `${state.modelName} (${state.model})` : state?.model ?? (data.type !== "default" ? data.type : undefined)],
+                    ["Dernier nettoyage", lastCleaning || undefined],
+                ],
+                settings: state && (
+                    <>
+                        {fanSpeeds.length > 0 && (
+                            <SettingsSection title="Puissance d’aspiration" description="Pour les prochains nettoyages, et le nettoyage en cours.">
+                                <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
+                                    {fanSpeeds.map((speed) => (
+                                        <Chip
+                                            key={speed.value}
+                                            label={speed.label}
+                                            color={state.fanSpeed === speed.value ? "primary" : "default"}
+                                            variant={state.fanSpeed === speed.value ? "filled" : "outlined"}
+                                            disabled={busy}
+                                            onClick={() => act("fanSpeed", { success: `aspiration ${speed.label.toLowerCase()}`, failure: "changer la puissance d’aspiration" }, speed.value)}
+                                            sx={{ height: 40, fontSize: 15 }}
+                                        />
+                                    ))}
+                                </Stack>
+                            </SettingsSection>
+                        )}
+                        <SettingsSection title="Retrouver le robot" description="Le robot émet un son pour signaler où il se trouve.">
+                            <Button variant="outlined" startIcon={<NotificationsActive />} disabled={busy} onClick={() => act("locate", { success: "le robot sonne", failure: "faire sonner le robot" })}>
+                                Faire sonner
+                            </Button>
+                        </SettingsSection>
+                    </>
+                ),
             }}
         >
             {state && (
@@ -45,29 +135,13 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
                         <Box>
                             <Stack direction="row" sx={{ justifyContent: "space-between", mb: 0.5 }}>
                                 <Typography variant="body2" sx={{ color: "text.secondary" }}>Batterie</Typography>
-                                <Typography variant="body2">{battery} %</Typography>
+                                <Typography variant="body2">{battery}{"\u00a0"}%</Typography>
                             </Stack>
                             <LinearProgress variant="determinate" value={battery} color={battery < 20 ? "warning" : "primary"} sx={{ height: 8, borderRadius: 4 }} aria-label="Niveau de batterie" />
                         </Box>
                     )}
-                    {cleaning ? (
-                        <Stack direction="row" spacing={1}>
-                            <Button variant="outlined" startIcon={<Pause />} onClick={() => run("pause", () => vacuumApi.control(id, "app_pause"), { success: "en pause", failure: "mettre en pause" })} disabled={pending !== null} fullWidth sx={{ minHeight: 48 }}>Pause</Button>
-                            <Button variant="outlined" startIcon={<Stop />} onClick={() => run("stop", () => vacuumApi.control(id, "app_stop"), { success: "arrêté", failure: "arrêter le nettoyage" })} disabled={pending !== null} fullWidth sx={{ minHeight: 48 }}>Arrêter</Button>
-                            <Button variant="outlined" startIcon={<EvStation />} onClick={goHome} disabled={pending !== null} fullWidth sx={{ minHeight: 48 }}>Base</Button>
-                        </Stack>
-                    ) : (
-                        <Stack direction="row" spacing={1}>
-                            <Button variant="contained" size="large" startIcon={<PlayArrow />} onClick={() => run("start", () => vacuumApi.control(id, "app_start"), { success: "nettoyage lancé", failure: "lancer le nettoyage" })} disabled={pending !== null} fullWidth sx={{ minHeight: 52 }}>
-                                Nettoyer
-                            </Button>
-                            {!charging && (
-                                <Button variant="outlined" size="large" startIcon={<EvStation />} onClick={goHome} disabled={pending !== null} sx={{ minHeight: 52, flexShrink: 0 }}>
-                                    Base
-                                </Button>
-                            )}
-                        </Stack>
-                    )}
+                    {state.errorLabel && <Alert severity={activity === "error" ? "error" : "warning"} sx={{ py: 0 }}>{state.errorLabel}</Alert>}
+                    <Stack direction="row" spacing={1}>{buttons}</Stack>
                 </Stack>
             )}
         </DeviceCard>
