@@ -34,6 +34,14 @@ with `describe()` from `lib/api/openapi.ts`; use `describeRouter()` to choose th
 section a router's routes are listed under. CRUD routes created with
 `CRUDRouting.createRouter()` get their schemas from the Mongoose model.
 
+### Events (history of the actions)
+
+Each request that changes something (any method but `GET`) is recorded as an
+event, shown in the app's "Historique" page. Events are kept 1 month: older ones
+are deleted at startup, then every hour (`lib/api/EventRetention.ts`).
+`DELETE /api/event` deletes all of them; requests to `/api/event` are not
+recorded.
+
 ### Resource edition and history
 
 Each resource router created with `CRUDRouting.createRouter()` (and the Hue

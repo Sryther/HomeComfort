@@ -42,6 +42,20 @@ class EventApiClient extends AbstractClient {
             throw error;
         }
     }
+
+    /**
+     * Deletes every event (clears the history).
+     *
+     * @return {Promise<number>} The number of deleted events.
+     */
+    async clear(): Promise<number> {
+        try {
+            return (await ApiClient.getInstance().delete(this.baseUrl)).data.deleted;
+        } catch (error: any) {
+            super.handleError(error, "Impossible de vider l'historique.");
+            throw error;
+        }
+    }
 }
 
 export default EventApiClient;
