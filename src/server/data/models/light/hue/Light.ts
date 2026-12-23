@@ -1,4 +1,5 @@
 import {Document, model, Schema, Types} from 'mongoose';
+import { roomField } from "../../room";
 
 /**
  * Represents a light document that extends the base `Document` interface.
@@ -16,6 +17,7 @@ import {Document, model, Schema, Types} from 'mongoose';
 export interface LightDocument extends Document {
     idHue: string,
     name: string,
+    room?: string,
     state?: any,
     bridge: Types.ObjectId,
     productname?: string
@@ -44,6 +46,7 @@ const LightSchema = new Schema<LightDocument>({
         type: String,
         required: true
     },
+    room: roomField,
     state: {
         title: "État",
         readOnly: true,

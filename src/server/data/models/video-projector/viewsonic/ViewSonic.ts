@@ -1,4 +1,5 @@
 import { Document, model, Schema } from 'mongoose';
+import { roomField } from "../../room";
 
 /**
  * Interface representing a ViewSonic Document.
@@ -13,6 +14,7 @@ import { Document, model, Schema } from 'mongoose';
  */
 export interface ViewSonicDocument extends Document {
     name: string,
+    room?: string,
     serialPortPath: string
 }
 
@@ -32,6 +34,7 @@ const ViewSonicModel = new Schema<ViewSonicDocument>({
         type: String,
         required: true
     },
+    room: roomField,
     serialPortPath: {
         title: "Port série",
         example: "/dev/ttyUSB0",

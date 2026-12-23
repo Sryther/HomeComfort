@@ -1,10 +1,10 @@
 import './App.css';
 import {Container} from "@mui/material";
-import Menu from "../menu/Menu";
+import AppShell from "./AppShell";
 import React, {Component} from "react";
 import { HashRouter, Routes, Route, Navigate } from "react-router";
 
-import DevicesPage from "../pages/DevicesPage";
+import HomePage from "../pages/HomePage";
 import Toasts from "../toasts/Toasts";
 import SchedulesPage from "../pages/SchedulesPage";
 import HistoryPage from "../pages/HistoryPage";
@@ -46,25 +46,24 @@ class App extends Component<IAppProps, IAppState> {
             <div className="App">
                 <Toasts />
                 <HashRouter>
-                    <Menu />
-                    <Container
-                        maxWidth="md"
-                        sx={{
-                            // Top padding clears the fixed burger button; horizontal
-                            // padding tightens on phones.
-                            pt: { xs: 9, sm: 10 },
-                            px: { xs: 2, sm: 3 },
-                            pb: 6,
-                        }}
-                    >
-                        <Routes>
-                            <Route path="/" element={<Navigate to="/devices" replace />} />
-                            <Route path="/devices" element={<DevicesPage />} />
-                            <Route path="/schedules" element={<SchedulesPage />} />
-                            <Route path="/history" element={<HistoryPage />} />
-                            <Route path="/scenes" element={<RoutinesPage />} />
-                        </Routes>
-                    </Container>
+                    <AppShell>
+                        <Container
+                            maxWidth="lg"
+                            sx={{ pt: { xs: 2.5, sm: 4 }, px: { xs: 2, sm: 3 }, pb: 4 }}
+                        >
+                            <Routes>
+                                <Route path="/" element={<Navigate to="/home" replace />} />
+                                <Route path="/home" element={<HomePage />} />
+                                <Route path="/routines" element={<RoutinesPage />} />
+                                <Route path="/schedules" element={<SchedulesPage />} />
+                                <Route path="/history" element={<HistoryPage />} />
+                                {/* Former paths, kept for bookmarks. */}
+                                <Route path="/devices" element={<Navigate to="/home" replace />} />
+                                <Route path="/scenes" element={<Navigate to="/routines" replace />} />
+                                <Route path="*" element={<Navigate to="/home" replace />} />
+                            </Routes>
+                        </Container>
+                    </AppShell>
                 </HashRouter>
             </div>
         );
