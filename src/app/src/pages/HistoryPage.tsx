@@ -1,10 +1,11 @@
-import React, { Component } from "react";
+import React, { Component, useState } from "react";
 import {
+    Box,
     Button,
     Card,
-    CardContent,
     Chip,
     CircularProgress,
+    Collapse,
     Dialog,
     DialogActions,
     DialogContent,
@@ -14,7 +15,7 @@ import {
     Stack,
     Typography
 } from "@mui/material";
-import { DeleteSweep } from "@mui/icons-material";
+import { DeleteSweep, ExpandLess, ExpandMore } from "@mui/icons-material";
 import moment from "moment";
 import { toast } from "react-toastify";
 
@@ -24,6 +25,7 @@ import EmptyState from "../ui/state/EmptyState";
 import EventArguments from "../ui/events/EventArguments";
 import { HomeDevice, useHomeData } from "../home/homeDevices";
 import { describeAction, Scene } from "../automation/actions";
+import { formatTime } from "../automation/when";
 
 interface State {
     events: any[];
@@ -44,12 +46,73 @@ function fromNow(date: number): string {
     return "à l’instant";
 }
 
+/** Events by day, most recent first. */
+function groupByDay(events: any[]): Array<[string, any[]]> {
+    const days = new Map<string, any[]>();
+    for (const event of events) {
+        const key = moment(event.date).format("YYYY-MM-DD");
+        if (!days.has(key)) days.set(key, []);
+        days.get(key)!.push(event);
+    }
+    return [...days.entries()];
+}
+
 const VERB_COLORS: Record<string, "success" | "info" | "warning" | "error" | "default"> = {
     POST: "success",
     PUT: "info",
     PATCH: "info",
     DELETE: "error",
 };
+
+/** "Aujourd’hui", "Hier", or the day ("lundi 21 décembre"). */
+function dayTitle(date: moment.Moment): string {
+    const today = moment().startOf("day");
+    const day = date.clone().startOf("day");
+    const diff = today.diff(day, "days");
+    const name = date.toDate().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", ...(date.year() !== today.year() ? { year: "numeric" } : {}) });
+    if (diff === 0) return `Aujourd’hui · ${name}`;
+    if (diff === 1) return `Hier · ${name}`;
+    return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** One event: when, what, and on demand the details (settings sent, technical route). */
+function EventRow({ event, devices, scenes, today }: { event: any; devices: HomeDevice[]; scenes: Scene[]; today: boolean }) {
+    const [open, setOpen] = useState(false);
+    const verb = String(event.httpVerb || "").toUpperCase();
+    const route = String(event.route ?? "");
+    const sentence = describeAction({ route, httpVerb: verb, deviceId: event.deviceId ?? "", args: event.args }, devices, scenes);
+    const known = sentence !== `${verb} ${route}`;
+
+    return (
+        <Box sx={{ display: "grid", gridTemplateColumns: "64px minmax(0, 1fr)", columnGap: 1.5, px: 2, py: 1.5 }}>
+            <Box>
+                <Typography variant="subtitle2" sx={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(moment(event.date).hour(), moment(event.date).minute())}</Typography>
+            </Box>
+            <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body1" sx={{ fontWeight: 500, overflowWrap: "break-word" }}>
+                    {known ? sentence : "Action technique"}
+                </Typography>
+                <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", columnGap: 1 }}>
+                    {today && <Typography variant="caption" sx={{ color: "text.secondary" }}>{fromNow(event.date)}</Typography>}
+                    <Button size="small" onClick={() => setOpen(!open)} endIcon={open ? <ExpandLess /> : <ExpandMore />}
+                        sx={{ px: 0.5, minWidth: 0, ml: today ? 0 : -0.5, color: "text.secondary" }} aria-expanded={open}>
+                        Détails
+                    </Button>
+                </Stack>
+                <Collapse in={open || !known} unmountOnExit>
+                    <Stack spacing={1} sx={{ mt: 0.5, p: 1.5, borderRadius: 2, bgcolor: "rgba(255,255,255,0.03)", border: 1, borderColor: "divider" }}>
+                        <EventArguments args={event.args} />
+                        <Divider />
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+                            <Chip size="small" label={verb} color={VERB_COLORS[verb] ?? "default"} variant="outlined" sx={{ flexShrink: 0 }} />
+                            <Typography variant="caption" sx={{ fontFamily: "monospace", wordBreak: "break-all", color: "text.secondary", pt: 0.25 }}>{route}</Typography>
+                        </Stack>
+                    </Stack>
+                </Collapse>
+            </Box>
+        </Box>
+    );
+}
 
 /** The history needs the devices and routines to name them. */
 export default function HistoryPage() {
@@ -88,41 +151,6 @@ class History extends Component<{ devices: HomeDevice[]; scenes: Scene[] }, Stat
         }
     };
 
-    renderEvent(e: any) {
-        const verb = String(e.httpVerb || "").toUpperCase();
-        const date = moment(e.date);
-        const sentence = describeAction({ route: String(e.route ?? ""), httpVerb: verb, deviceId: e.deviceId ?? "", args: e.args }, this.props.devices, this.props.scenes);
-
-        return (
-            <Card key={e._id} sx={{ m: 0.5, flexBasis: "auto", minHeight: 0 }}>
-                <CardContent sx={{ display: "block" }}>
-                    <Stack spacing={1}>
-                        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                            <Chip size="small" label={verb} color={VERB_COLORS[verb] ?? "default"} variant="outlined" />
-                            <Typography variant="subtitle2">
-                                {date.format("DD/MM/YYYY HH:mm:ss")}
-                            </Typography>
-                            <Typography variant="caption" sx={{ color: "text.secondary" }}>{fromNow(e.date)}</Typography>
-                        </Stack>
-                        {sentence !== `${verb} ${e.route}` && (
-                            <Typography variant="subtitle1" sx={{ overflowWrap: "anywhere" }}>{sentence}</Typography>
-                        )}
-                        <Typography variant="body2" sx={{ fontFamily: "monospace", wordBreak: "break-all", opacity: 0.85, fontSize: 13 }}>
-                            {e.route}
-                        </Typography>
-                        {sentence === `${verb} ${e.route}` && (e.deviceType || e.deviceId) && (
-                            <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                                Équipement : {[e.deviceType, e.deviceId].filter(Boolean).join(" · ")}
-                            </Typography>
-                        )}
-                        <Divider />
-                        <EventArguments args={e.args} />
-                    </Stack>
-                </CardContent>
-            </Card>
-        );
-    }
-
     render() {
         const { events, loading, isClearOpen, clearing } = this.state;
 
@@ -146,8 +174,23 @@ class History extends Component<{ devices: HomeDevice[]; scenes: Scene[] }, Stat
                 {!loading && events.length === 0 && (
                     <EmptyState title="Aucun événement" description="Les actions envoyées par l’application apparaîtront ici pendant un mois." />
                 )}
-                <Stack spacing={1}>
-                    {events.map((e: any) => this.renderEvent(e))}
+                <Stack spacing={3}>
+                    {groupByDay(events).map(([day, dayEvents]) => (
+                        <Box component="section" key={day} aria-label={dayTitle(moment(dayEvents[0].date))}>
+                            <Typography variant="subtitle2" component="h2" sx={{ color: "text.secondary", mb: 1, textTransform: "none" }}>
+                                {dayTitle(moment(dayEvents[0].date))}
+                            </Typography>
+                            <Card variant="outlined" sx={{ borderRadius: "16px", backgroundImage: "none" }}>
+                                {dayEvents.map((event, i) => (
+                                    <React.Fragment key={event._id}>
+                                        {i > 0 && <Divider />}
+                                        <EventRow event={event} devices={this.props.devices} scenes={this.props.scenes}
+                                            today={moment(event.date).isSame(moment(), "day")} />
+                                    </React.Fragment>
+                                ))}
+                            </Card>
+                        </Box>
+                    ))}
                 </Stack>
 
                 <Dialog open={isClearOpen} onClose={() => !clearing && this.setState({ isClearOpen: false })} maxWidth="xs">

@@ -149,7 +149,7 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
         isReading(sensor.indoorTemperature) ? `Intérieur ${formatNumber(Number(sensor.indoorTemperature))} °C` : null,
         isReading(sensor.outdoorTemperature) ? `Extérieur ${formatNumber(Number(sensor.outdoorTemperature))} °C` : null,
         isReading(sensor.indoorHumidity) ? `Humidité ${formatNumber(Number(sensor.indoorHumidity))} %` : null,
-    ].filter(Boolean).join(" · ");
+    ].filter((reading): reading is string => !!reading);
 
     return (
         <DeviceCard
@@ -269,7 +269,17 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                             <Add />
                         </IconButton>
                     </Stack>
-                    {sensors && <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center" }}>{sensors}</Typography>}
+                    {sensors.length > 0 && (
+                        // Each reading stays whole on its line.
+                        <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center" }}>
+                            {sensors.map((reading, i) => (
+                                <React.Fragment key={reading}>
+                                    {i > 0 && " · "}
+                                    <Box component="span" sx={{ whiteSpace: "nowrap" }}>{reading}</Box>
+                                </React.Fragment>
+                            ))}
+                        </Typography>
+                    )}
                     {powerful.active ? (
                         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                             <Box

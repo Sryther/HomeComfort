@@ -34,14 +34,14 @@ function RoutineCard({ scene, devices, scenes, schedules, onSchedule, onEdit }: 
 
     return (
         <Card variant="outlined" sx={{ borderRadius: "16px", backgroundImage: "none", p: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
-            <Typography variant="h6" component="h2" sx={{ overflowWrap: "anywhere" }}>{scene.name}</Typography>
+            <Typography variant="h6" component="h2" sx={{ overflowWrap: "break-word" }}>{scene.name}</Typography>
 
             {actions.length === 0 ? (
-                <Typography variant="body2" sx={{ color: "text.secondary" }}>Cette routine ne contient encore aucune action.</Typography>
+                <Typography variant="body2" sx={{ color: "text.secondary", flexGrow: 1 }}>Cette routine ne contient encore aucune action.</Typography>
             ) : (
-                <Box component="ol" sx={{ m: 0, pl: 3, "& li": { py: 0.25 } }}>
+                <Box component="ol" sx={{ m: 0, pl: 3, flexGrow: 1, "& li": { py: 0.25 } }}>
                     {actions.map((action, index) => (
-                        <Typography component="li" variant="body1" key={action._id ?? index}>{describeAction(action, devices, scenes)}</Typography>
+                        <Typography component="li" variant="body1" key={action._id ?? index} sx={{ overflowWrap: "break-word" }}>{describeAction(action, devices, scenes)}</Typography>
                     ))}
                 </Box>
             )}
@@ -100,7 +100,8 @@ export default function RoutinesPage() {
                 <EmptyState title="Aucune routine" description="Les routines regroupent plusieurs actions, par exemple « Cinéma » : descendre l’écran, allumer le vidéoprojecteur et éteindre les lumières." />
             )}
 
-            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr))" }, alignItems: "start" }}>
+            {/* Cards of the same row as high as each other: their buttons in line. */}
+            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 320px), 1fr))", alignItems: "stretch" }}>
                 {ordered.map((scene) => (
                     <RoutineCard
                         key={scene._id}

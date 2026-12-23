@@ -139,13 +139,13 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                 <ButtonBase
                     onClick={() => setDetailsOpen(true)}
                     aria-label={`${name} : ${shownStatus.text}. Afficher les détails`}
-                    sx={{ flex: 1, minWidth: 0, justifyContent: "flex-start", textAlign: "left", borderRadius: 2, p: 0.5, gap: 1.5 }}
+                    sx={{ flex: 1, minWidth: 0, justifyContent: "flex-start", textAlign: "left", borderRadius: 2, p: 0.5, gap: { xs: 1.25, sm: 1.5 } }}
                 >
                     <Box
                         aria-hidden
                         sx={{
-                            width: 44,
-                            height: 44,
+                            width: { xs: 40, sm: 44 },
+                            height: { xs: 40, sm: 44 },
                             flexShrink: 0,
                             borderRadius: "50%",
                             display: "grid",
@@ -158,7 +158,7 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                         {offline ? <WifiOff /> : icon}
                     </Box>
                     <Box sx={{ minWidth: 0 }}>
-                        <Typography variant="subtitle1" component="h3" sx={{ lineHeight: 1.3, overflowWrap: "anywhere" }}>{name}</Typography>
+                        <Typography variant="subtitle1" component="h3" sx={{ lineHeight: 1.3, overflowWrap: "break-word", fontSize: { xs: 15, sm: 16 } }}>{name}</Typography>
                         <Typography variant="body2" sx={{ color: TONE_COLOR[shownStatus.tone], fontWeight: 500 }} aria-live="polite">
                             {shownStatus.text}
                         </Typography>
@@ -172,7 +172,7 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                 </Tooltip>
             </Stack>
 
-            <Box sx={{ px: 2, pb: 2, flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
+            <Box sx={{ px: 2, pb: 2, flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-start" }}>
                 {offline ? (
                     <Typography variant="body2" sx={{ color: "text.secondary" }}>
                         {serverReachable
@@ -213,7 +213,7 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                     {details.information.filter(([, value]) => value !== undefined && value !== null && value !== "").map(([label, value]) => (
                         <React.Fragment key={label}>
                             <Typography component="dt" variant="body2" sx={{ color: "text.secondary" }}>{label}</Typography>
-                            <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: "anywhere" }}>{value}</Typography>
+                            <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: "break-word" }}>{value}</Typography>
                         </React.Fragment>
                     ))}
                 </Box>

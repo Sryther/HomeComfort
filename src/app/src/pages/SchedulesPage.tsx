@@ -95,7 +95,7 @@ export default function SchedulesPage() {
                                 <ScheduleIcon sx={{ color: enabled ? "primary.main" : "text.secondary", mt: 0.25 }} aria-hidden />
                                 <Box sx={{ flex: 1, minWidth: 0 }}>
                                     <Typography variant="subtitle1" sx={{ lineHeight: 1.3 }}>{describeCron(schedule.cronExpression)}</Typography>
-                                    <Typography variant="body1" sx={{ overflowWrap: "anywhere" }}>{describeAction(schedule.action, devices, scenes)}</Typography>
+                                    <Typography variant="body1" sx={{ overflowWrap: "break-word" }}>{describeAction(schedule.action, devices, scenes)}</Typography>
                                     <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
                                         {!enabled ? "En pause" : schedule.nextRun ? `Prochaine fois : ${formatNextRun(schedule.nextRun)}` : ""}
                                     </Typography>

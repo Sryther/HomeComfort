@@ -79,7 +79,8 @@ export function toCron(when: When): string {
     return `${when.minute} ${when.hour} * * ${field}`;
 }
 
-export const formatTime = (hour: number, minute: number) => `${hour} h ${String(minute).padStart(2, "0")}`;
+/** "7 h 00", never cut between its parts. */
+export const formatTime = (hour: number, minute: number) => `${hour}\u00a0h\u00a0${String(minute).padStart(2, "0")}`;
 
 /** "Tous les jours", "En semaine", "Le week-end", "Le lundi et le jeudi"… */
 export function describeDays(days: number[]): string {
@@ -114,7 +115,6 @@ export function isValidCron(expression: string): boolean {
 }
 
 const dayFormat = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-const timeFormat = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
 /** "aujourd’hui à 20:00", "demain à 07:00", "lundi 28 décembre à 07:00". */
 export function formatNextRun(iso: string): string {
@@ -123,5 +123,5 @@ export function formatNextRun(iso: string): string {
     const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     const days = Math.round((startOfDay(date) - startOfDay(new Date())) / 86400000);
     const day = days === 0 ? "aujourd’hui" : days === 1 ? "demain" : dayFormat.format(date);
-    return `${day} à ${timeFormat.format(date)}`;
+    return `${day} à ${formatTime(date.getHours(), date.getMinutes())}`;
 }

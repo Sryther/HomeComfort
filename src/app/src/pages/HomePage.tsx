@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Chip, Skeleton, Stack, Typography } from "@mui/material";
 
 import Page from "../ui/page/Page";
@@ -25,9 +25,52 @@ export const cardGridSx = {
     alignItems: "stretch",
 } as const;
 
+/** Narrowest width of a card, and space between cards (px). */
+const CARD_MIN_WIDTH = 320;
+const GAP = 16;
+
+/** Number of columns of cards that fit in the page. */
+function useColumns() {
+    const ref = useRef<HTMLDivElement>(null);
+    const [columns, setColumns] = useState(1);
+    useLayoutEffect(() => {
+        const element = ref.current;
+        if (!element) return;
+        const update = () => setColumns(Math.max(1, Math.floor((element.clientWidth + GAP) / (CARD_MIN_WIDTH + GAP))));
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+    return { ref, columns };
+}
+
+/** Whether a row that scrolls sideways has more to show on its left or its right. */
+function useScrollEdges() {
+    // A callback ref: the row only appears once the rooms are loaded.
+    const [element, setElement] = useState<HTMLDivElement | null>(null);
+    const [edges, setEdges] = useState({ left: false, right: false });
+    useLayoutEffect(() => {
+        if (!element) return;
+        const update = () => {
+            const left = element.scrollLeft > 1;
+            const right = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+            setEdges((current) => (current.left === left && current.right === right ? current : { left, right }));
+        };
+        update();
+        element.addEventListener("scroll", update, { passive: true });
+        const observer = new ResizeObserver(update);
+        observer.observe(element);
+        return () => { element.removeEventListener("scroll", update); observer.disconnect(); };
+    }, [element]);
+    return { ref: setElement, edges };
+}
+
 export default function HomePage() {
     const { devices, scenes, loading, failures } = useHomeData();
     const rooms = useMemo(() => groupByRoom(devices), [devices]);
+    const { ref: roomsGrid, columns } = useColumns();
+    const { ref: roomTabs, edges } = useScrollEdges();
     const [filter, setFilter] = useState<string>(() => localStorage.getItem(ROOM_FILTER_KEY) ?? ALL_ROOMS);
 
     // Forget a room that no longer exists.
@@ -54,7 +97,7 @@ export default function HomePage() {
             {orderedScenes.length > 0 && (
                 <Box component="section" aria-labelledby="home-routines" sx={{ mb: 4 }}>
                     <Typography id="home-routines" variant="h6" component="h2" sx={{ mb: 1.5 }}>Routines</Typography>
-                    <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(3, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" } }}>
+                    <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 230px), 1fr))" }}>
                         {orderedScenes.map((scene) => <RoutineLauncher key={scene._id} scene={scene} />)}
                     </Box>
                 </Box>
@@ -62,11 +105,16 @@ export default function HomePage() {
 
             {rooms.length > 1 && (
                 <Stack
+                    ref={roomTabs}
                     direction="row"
                     spacing={1}
                     role="tablist"
                     aria-label="Pièces"
-                    sx={{ mb: 3, overflowX: "auto", pb: 0.5, mx: { xs: -2, sm: 0 }, px: { xs: 2, sm: 0 }, scrollbarWidth: "none" }}
+                    sx={{
+                        mb: 3, overflowX: "auto", pb: 0.5, mx: { xs: -2, sm: 0 }, px: { xs: 2, sm: 0 }, scrollbarWidth: "none",
+                        // Fading edges: more rooms to see that way.
+                        maskImage: `linear-gradient(to right, ${edges.left ? "transparent, #000 40px" : "#000"}, ${edges.right ? "#000 calc(100% - 56px), transparent" : "#000"})`,
+                    }}
                 >
                     {[ALL_ROOMS, ...rooms.map((room) => room.label)].map((label) => (
                         <Chip
@@ -93,12 +141,25 @@ export default function HomePage() {
                 <EmptyState title="Aucun équipement" description="Les équipements ajoutés à Helix apparaîtront ici, regroupés par pièce." />
             )}
 
-            <Stack spacing={4}>
-                {shownRooms.map((room) => (
-                    <Box component="section" key={room.label} aria-label={room.label}>
-                        <Stack direction="row" spacing={1} sx={{ alignItems: "baseline", mb: 1.5 }}>
-                            <Typography variant="h6" component="h2">{room.label}</Typography>
-                            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+            {/*
+              * The rooms side by side: each takes as many columns as it has devices
+              * (up to a whole row), and the small ones fill the gaps.
+              */}
+            <Box ref={roomsGrid} sx={{
+                display: "grid",
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                gridAutoFlow: "row dense",
+                columnGap: `${GAP}px`,
+                rowGap: 4,
+                alignItems: "start",
+            }}>
+                {shownRooms.map((room) => {
+                    const span = Math.min(columns, room.devices.length);
+                    return (
+                    <Box component="section" key={room.label} aria-label={room.label} sx={{ gridColumn: `span ${span}`, minWidth: 0 }}>
+                        <Stack direction="row" sx={{ alignItems: "baseline", mb: 1.5, minWidth: 0, flexWrap: "wrap", columnGap: 1 }}>
+                            <Typography variant="h6" component="h2" sx={{ minWidth: 0, overflowWrap: "break-word" }}>{room.label}</Typography>
+                            <Typography variant="body2" sx={{ color: "text.secondary", whiteSpace: "nowrap" }}>
                                 {room.devices.length} équipement{room.devices.length > 1 ? "s" : ""}
                             </Typography>
                         </Stack>
@@ -107,12 +168,13 @@ export default function HomePage() {
                                 Pour ranger un équipement dans une pièce, ouvrez ses détails puis « Modifier ».
                             </Typography>
                         )}
-                        <Box sx={cardGridSx}>
+                        <Box sx={{ display: "grid", gap: `${GAP}px`, gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))`, alignItems: "stretch" }}>
                             {room.devices.map((device) => <DeviceTile key={`${device.kind}-${device.id}`} device={device} />)}
                         </Box>
                     </Box>
-                ))}
-            </Stack>
+                    );
+                })}
+            </Box>
         </Page>
     );
 }

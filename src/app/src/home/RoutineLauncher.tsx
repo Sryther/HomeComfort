@@ -46,7 +46,11 @@ export default function RoutineLauncher({ scene }: { scene: any }) {
             <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", minWidth: 0 }}>
                 {icon}
                 <Stack sx={{ minWidth: 0 }}>
-                    <Typography variant="subtitle1" sx={{ lineHeight: 1.25, overflowWrap: "anywhere" }}>{scene.name}</Typography>
+                    <Typography variant="subtitle1" title={scene.name} sx={{
+                        lineHeight: 1.25, overflowWrap: "break-word",
+                        // Two lines at most: the whole name is in its title.
+                        display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden",
+                    }}>{scene.name}</Typography>
                     <Typography variant="body2" sx={{ color: "text.secondary" }} aria-live="polite">{caption}</Typography>
                 </Stack>
             </Stack>
