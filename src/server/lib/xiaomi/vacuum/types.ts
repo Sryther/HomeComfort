@@ -21,6 +21,14 @@ export interface FanSpeed {
     label: string;
 }
 
+/** What the robot does when it starts: vacuum, mop, or both. */
+export interface CleaningMode {
+    /** Value sent to the robot. */
+    value: number;
+    /** French name. */
+    label: string;
+}
+
 export interface VacuumStatus {
     model: string;
     /** Commercial name, when known. */
@@ -38,6 +46,9 @@ export interface VacuumStatus {
     resumable: boolean;
     fanSpeed?: number;
     fanSpeeds: FanSpeed[];
+    /** Robots that also mop: the mode used by the next start, and the modes to choose from. */
+    cleaningMode?: number;
+    cleaningModes?: CleaningMode[];
     /** 0 when there is none. */
     errorCode: number;
     errorLabel?: string;
@@ -52,7 +63,8 @@ export const VACUUM_ACTIONS: VacuumAction[] = ["start", "pause", "resume", "stop
 
 /** Where the robot uploaded its map in the Xiaomi cloud. */
 export type MapSource =
-    | { format: "dreame"; objectName: string; key?: string }
+    /** `version`: the value the robot gives, which changes with each map it uploads. */
+    | { format: "dreame"; objectName: string; key?: string; version?: string }
     | { format: "roborock"; objectName: string };
 
 export interface VacuumDriver {
@@ -60,7 +72,10 @@ export interface VacuumDriver {
     /** The current map, uploaded by the robot; undefined when the robot has none. */
     mapSource?(): Promise<MapSource | undefined>;
     status(): Promise<VacuumStatus>;
-    run(action: VacuumAction): Promise<void>;
+    /** `cleaningMode`, for "start": one of `cleaningModes()`. */
+    run(action: VacuumAction, options?: { cleaningMode?: number }): Promise<void>;
+    /** Robots that also mop: the modes "start" accepts. */
+    cleaningModes?(): CleaningMode[];
     setFanSpeed(value: number): Promise<void>;
     fanSpeeds(): FanSpeed[];
 }

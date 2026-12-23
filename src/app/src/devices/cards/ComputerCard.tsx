@@ -36,6 +36,19 @@ export default function ComputerCard({ device }: { device: HomeDevice }) {
 
     return (
         <DeviceCard
+            actions={alive === false && (
+                <Button
+                    variant="contained"
+                    size="large"
+                    startIcon={<PowerSettingsNew />}
+                    onClick={wake}
+                    disabled={pending === "wake"}
+                    fullWidth
+                    sx={{ minHeight: 52 }}
+                >
+                    {starting ? "Relancer le démarrage" : "Allumer"}
+                </Button>
+            )}
             icon={<Computer />}
             name={name}
             room={device.room}
@@ -52,23 +65,11 @@ export default function ComputerCard({ device }: { device: HomeDevice }) {
                 ],
             }}
         >
-            {alive !== undefined && (alive ? (
+            {alive && (
                 <Typography variant="body2" sx={{ color: "text.secondary" }}>
                     L’ordinateur est allumé. Il s’éteint depuis l’ordinateur lui-même.
                 </Typography>
-            ) : (
-                <Button
-                    variant="contained"
-                    size="large"
-                    startIcon={<PowerSettingsNew />}
-                    onClick={wake}
-                    disabled={pending === "wake"}
-                    fullWidth
-                    sx={{ minHeight: 52 }}
-                >
-                    {starting ? "Relancer le démarrage" : "Allumer"}
-                </Button>
-            ))}
+            )}
         </DeviceCard>
     );
 }

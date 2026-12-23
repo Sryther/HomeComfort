@@ -10,7 +10,7 @@ import { CELL_FLOOR, CELL_OUTSIDE, CELL_WALL, MapScene, sceneFromGrid } from "./
  *     {"version": 2, "data": "<base64 AES-128-CBC ciphertext>"}
  *
  * holding a zlib-compressed JSON document: the grid (`map_data`, one byte per
- * cell: 0 nothing, 255 wall, else the room id), the rooms (`room_attrs`), the
+ * cell: 0 nothing, 255 line between two rooms, else the room id), the rooms (`room_attrs`), the
  * position of the robot and of its dock, and the path of the cleaning.
  *
  * The key is no secret: the robot's Mi Home plugin derives it from the model
@@ -79,6 +79,40 @@ const num = (value: unknown): number | undefined => {
     return value !== null && value !== undefined && value !== "" && Number.isFinite(n) ? n : undefined;
 };
 
+/** How far (in cells) a boundary is given to the rooms around it. */
+const BOUNDARY_REACH = 3;
+
+/**
+ * The "walls" of these maps (255) are the lines between the rooms, not walls:
+ * each one is given to the nearest room, as if the rooms touched. A line that
+ * no room reaches is dropped.
+ */
+export function fillBoundaries(cells: Uint8Array, width: number, height: number) {
+    let front: number[] = [];
+    for (let i = 0; i < cells.length; i++) if (cells[i] === CELL_WALL) front.push(i);
+    for (let pass = 0; pass < BOUNDARY_REACH && front.length > 0; pass++) {
+        const given: Array<[number, number]> = [];
+        const left: number[] = [];
+        for (const i of front) {
+            const x = i % width, y = (i - x) / width;
+            // The room most present around the cell (the 4 sides count double).
+            const votes = new Map<number, number>();
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= width || y + dy >= height) continue;
+                const n = cells[(y + dy) * width + x + dx];
+                if (n !== CELL_OUTSIDE && n !== CELL_WALL) votes.set(n, (votes.get(n) ?? 0) + (dx && dy ? 1 : 2));
+            }
+            let best = 0, room = -1;
+            for (const [n, count] of votes) if (count > best || (count === best && n < room)) { best = count; room = n; }
+            if (room >= 0) given.push([i, room]); else left.push(i);
+        }
+        // All at once, so a room does not run along a line in one pass.
+        for (const [i, room] of given) cells[i] = room;
+        front = left;
+    }
+    for (const i of front) cells[i] = CELL_OUTSIDE;
+}
+
 /** The scene of a map document. */
 export function jsonMapScene(doc: any): { scene: MapScene; mapId: number } {
     const width = num(doc?.width), height = num(doc?.height);
@@ -107,12 +141,13 @@ export function jsonMapScene(doc: any): { scene: MapScene; mapId: number } {
     const sceneNames: { [id: string]: string } = {};
     for (const [id, cell] of cellOf) sceneNames[cell] = names.get(id) ?? `Pièce ${id}`;
 
-    const cellAt = (x: number, y: number) => {
-        const value = grid[y * width + x];
-        if (value === GRID_EMPTY) return CELL_OUTSIDE;
-        if (value === GRID_WALL) return CELL_WALL;
-        return cellOf.get(value) ?? CELL_FLOOR;
-    };
+    const cells = new Uint8Array(width * height);
+    for (let i = 0; i < width * height; i++) {
+        const value = grid[i];
+        cells[i] = value === GRID_EMPTY ? CELL_OUTSIDE : value === GRID_WALL ? CELL_WALL : cellOf.get(value) ?? CELL_FLOOR;
+    }
+    fillBoundaries(cells, width, height);
+    const cellAt = (x: number, y: number) => cells[y * width + x];
 
     // Positions in mm; the dock in cells.
     const angleOf = (...values: unknown[]) => values.map(num).find((v) => v !== undefined) ?? 0;

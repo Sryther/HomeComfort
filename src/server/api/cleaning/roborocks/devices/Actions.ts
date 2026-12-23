@@ -115,8 +115,14 @@ const control = withRobot(async (robot, req, res) => {
     }
     const action = (LEGACY_ACTIONS[requested] ?? requested) as VacuumAction;
     if (!VACUUM_ACTIONS.includes(action)) return res.status(404).send(`Unknown action: ${requested}`);
-    log.info(SCOPE, `${robot.name}: ${action}`);
-    await driver.run(action);
+    // "start" with a mode (vacuum, mop, both): one of the cleaningModes of the state.
+    let cleaningMode: number | undefined;
+    if (action === "start" && req.body?.data !== undefined && req.body?.data !== null && req.body?.data !== "") {
+        cleaningMode = Number(req.body.data);
+        if (!driver.cleaningModes?.().some((mode) => mode.value === cleaningMode)) return res.status(400).send(`Unknown cleaning mode: ${req.body.data}`);
+    }
+    log.info(SCOPE, `${robot.name}: ${action}${cleaningMode !== undefined ? ` (mode ${cleaningMode})` : ""}`);
+    await driver.run(action, { cleaningMode });
     return res.status(200).json(await driver.status());
 });
 
@@ -129,12 +135,20 @@ const command = withRobot(async (robot, req, res) => {
     return res.status(200).json({ result });
 });
 
-/** GET /:id/map: the current map, downloaded from the Xiaomi cloud (session needed). */
-const map = withRobot(async (robot, _req, res) => {
+/** Live map: the same file is downloaded again at most this often. */
+const LIVE_MAP_MAX_AGE = 20 * 1000;
+
+/**
+ * GET /:id/map[?live=true]: the current map, downloaded from the Xiaomi cloud
+ * (session needed). `live`, for the map shown while the robot cleans: the last
+ * map is given again until the robot uploads another one (at most 20 s).
+ */
+const map = withRobot(async (robot, req, res) => {
     const id = String(robot._id);
     cloud(); // Signed in to the Xiaomi account? Checked before asking the robot.
     const driver = await driverOf(robot);
-    const result = await robotMap(driver, () => vacuumClient(id, robot).id);
+    const live = req.query.live === "true";
+    const result = await robotMap(driver, () => vacuumClient(id, robot).id, { cacheKey: id, maxAge: live ? LIVE_MAP_MAX_AGE : 0 });
     if (!result) return res.status(404).send("Le robot n’a pas encore de carte.");
     return res.status(200).json(result);
 });

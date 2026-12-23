@@ -28,11 +28,11 @@ router.post("/:id/capabilities/control", describe(Actions.control, {
         required: ["action"],
         properties: {
             action: { type: "string", enum: ["start", "pause", "resume", "stop", "dock", "locate", "fanSpeed", "app_start", "app_pause", "app_stop", "app_charge"], example: "start" },
-            data: { description: "`fanSpeed` only: the speed, one of the `fanSpeeds` values of the state" },
+            data: { description: "`fanSpeed`: the speed, one of the `fanSpeeds` values of the state. `start` (optional): the cleaning mode (vacuum, mop, both), one of the `cleaningModes` values of the state" },
             cronExpression: { type: "string", description: "Schedule the action instead of running it now." },
         },
     },
-    responses: { "200": { description: "State of the robot after the action" }, "400": { description: "Missing or unknown fan speed" }, ...errors },
+    responses: { "200": { description: "State of the robot after the action" }, "400": { description: "Missing or unknown fan speed, or unknown cleaning mode" }, ...errors },
 }));
 router.get("/:id/capabilities/state", describe(Actions.state, {
     summary: "Read the state of the robot",
@@ -52,7 +52,7 @@ router.post("/:id/command", describe(Actions.command, {
 
 router.get("/:id/map", describe(Actions.map, {
     summary: "Read the current map of the robot, through the Xiaomi cloud",
-    description: "Needs a Xiaomi cloud session (see /api/xiaomi/cloud). MIoT robots made by Dreame (such as the X20 Max): `{ format: \"image\", image (PNG, base64), width, height, rooms, robot, charger }`, positions in % of the image. Roborock robots: `{ format: \"roborock\", map }`.",
+    description: "Needs a Xiaomi cloud session (see /api/xiaomi/cloud). MIoT robots made by Dreame (such as the X20 Max): `{ format: \"image\", image (PNG, base64), width, height, rooms, robot, charger }`, positions in % of the image. Roborock robots: `{ format: \"roborock\", map }`. With `?live=true` (map shown while the robot cleans), the last map is given again until the robot uploads another one, for 20 s at most.",
     responses: {
         "200": { description: "The map" },
         "401": { description: "Not signed in to the Xiaomi cloud" },

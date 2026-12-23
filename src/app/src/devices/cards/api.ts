@@ -45,7 +45,9 @@ export const vacuumApi = {
     control: async (id: string, action: VacuumAction, data?: number) =>
         (await api().post(`/cleaning/roborocks/devices/${id}/capabilities/control`, { action, data })).data,
     /** The current map, read through the Xiaomi account. */
-    map: async (id: string): Promise<VacuumMap> => (await api().get(`/cleaning/roborocks/devices/${id}/map`, { timeout: 60000 })).data,
+    /** `live`: for the map shown while the robot cleans (the server gives the last one until the robot uploads another). */
+    map: async (id: string, live = false): Promise<VacuumMap> =>
+        (await api().get(`/cleaning/roborocks/devices/${id}/map`, { params: live ? { live: "true" } : undefined, timeout: 60000 })).data,
     /** Takes the token (and the address, if asked) of the robot from the Xiaomi account. */
     tokenFromCloud: async (id: string, did: string, updateAddress: boolean) =>
         (await api().post(`/cleaning/roborocks/devices/${id}/cloud-token`, { did, updateAddress })).data,
