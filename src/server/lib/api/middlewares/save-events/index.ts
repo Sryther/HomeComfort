@@ -7,7 +7,9 @@ import _ from "lodash";
 
 const saveEventsInterceptor = async (req: HelixRequest, res: Response, next: NextFunction) => {
     try {
-        if (req.method === "GET" || (!_.isNil(req.header("helix")) && req.header("helix") === "self")) {
+        // Managing the history itself (e.g. clearing it) is not recorded in it.
+        const isHistoryRequest = req.path === "/api/event" || req.path.startsWith("/api/event/");
+        if (req.method === "GET" || isHistoryRequest || (!_.isNil(req.header("helix")) && req.header("helix") === "self")) {
             next();
             return;
         }

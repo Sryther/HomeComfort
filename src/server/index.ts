@@ -5,6 +5,7 @@ import Configuration from "./configuration";
 import DatabaseInstance from "./data/database-instance";
 import { log } from "./lib/logger";
 import CRONManager from "./lib/api/CRONManager";
+import { startEventRetention } from "./lib/api/EventRetention";
 
 async function start(): Promise<void> {
     const scopeBoot = "BOOT";
@@ -31,6 +32,9 @@ async function start(): Promise<void> {
 
     // Mongo
     await DatabaseInstance.getInstance().connect();
+
+    // Events older than the retention (1 month) are deleted now, then every hour.
+    startEventRetention();
 
     // Express
     log.info(scopeApi, "Initializing Express application");

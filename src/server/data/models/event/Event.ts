@@ -83,6 +83,9 @@ const EventSchema = new Schema<EventDocument>({
     }
 });
 
+// Listing (newest first) and deletion of the expired events.
+EventSchema.index({ date: -1 });
+
 const Event = model<EventDocument>('Event', EventSchema);
 
 export default Event;
