@@ -25,9 +25,22 @@ export const computerApi = {
     wake: (id: string) => api().post(`/network/endpoints/${id}/wake`),
 };
 
+/** Where the screen is, estimated by the server from the last command (the screen does not report it). */
+export interface ScreenPosition {
+    /** 0 rolled up, 100 all the way down; null when unknown. */
+    position: number | null;
+    moving: "down" | "up" | null;
+    state: "up" | "down" | "partial" | "moving" | "unknown";
+    /** Estimated end of the move. */
+    until?: string;
+    travelTime: number;
+}
+
 export const screenApi = {
-    up: (id: string) => api().post(`/projection-screen/lumene/${id}/up`),
-    down: (id: string) => api().post(`/projection-screen/lumene/${id}/down`),
+    up: async (id: string): Promise<ScreenPosition> => (await api().post(`/projection-screen/lumene/${id}/up`)).data,
+    down: async (id: string): Promise<ScreenPosition> => (await api().post(`/projection-screen/lumene/${id}/down`)).data,
+    stop: async (id: string): Promise<ScreenPosition> => (await api().post(`/projection-screen/lumene/${id}/stop`)).data,
+    position: async (id: string): Promise<ScreenPosition> => (await api().get(`/projection-screen/lumene/${id}/position`)).data,
 };
 
 export const projectorApi = {

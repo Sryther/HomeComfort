@@ -15,7 +15,9 @@ import { roomField } from "../../room";
 export interface LumeneDocument extends Document {
     name: string,
     room?: string,
-    serialPortPath: string
+    serialPortPath: string,
+    /** Seconds the screen takes to go all the way down (or up). */
+    travelTime?: number
 }
 
 /**
@@ -39,6 +41,16 @@ const LumeneSchema = new Schema<LumeneDocument>({
         description: "Chemin du port série sur l'hôte du serveur.",
         type: String,
         required: true
+    },
+    travelTime: {
+        title: "Durée de course (s)",
+        description: "Temps, en secondes, que met la toile pour descendre complètement : sert à estimer sa position, que la toile n’indique pas.",
+        example: 30,
+        type: Number,
+        required: false,
+        min: 3,
+        max: 300,
+        default: 30
     }
 });
 
