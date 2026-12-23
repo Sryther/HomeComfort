@@ -34,8 +34,8 @@ export interface IAbstractDeviceProps {
 
 abstract class AbstractDevice<IProps extends IAbstractDeviceProps, IState extends IAbstractDeviceState> extends React.Component<IProps, IState> {
     menuAnchorEl: any;
-    refreshDataHandle?: NodeJS.Timer;
-    updateDeviceInformationItem: JSX.Element;
+    refreshDataHandle?: ReturnType<typeof setInterval>;
+    updateDeviceInformationItem: React.JSX.Element;
 
     state: any = {
         isMenuOpen: false,
@@ -145,7 +145,7 @@ abstract class AbstractDevice<IProps extends IAbstractDeviceProps, IState extend
         this.setState({ isBackdropOpen: false });
     }
 
-    renderError(): JSX.Element | null {
+    renderError(): React.JSX.Element | null {
         return this.state.hasRisenAnError ? (
             <Alert severity="error">
                 {/*<AlertTitle>Oops</AlertTitle>*/}
@@ -154,14 +154,16 @@ abstract class AbstractDevice<IProps extends IAbstractDeviceProps, IState extend
         ) : null;
     }
 
-    renderMenu(items: Array<JSX.Element> = []): JSX.Element {
+    renderMenu(items: Array<React.JSX.Element> = []): React.JSX.Element {
         return (
             <Menu
                 anchorEl={this.menuAnchorEl}
                 open={!_.isNil(this.state) && this.state.isMenuOpen}
                 onClose={this.closeMenu.bind(this)}
-                MenuListProps={{
-                    'aria-labelledby': 'basic-button',
+                slotProps={{
+                    list: {
+                        'aria-labelledby': 'basic-button',
+                    },
                 }}
             >
                 {items}
@@ -171,7 +173,7 @@ abstract class AbstractDevice<IProps extends IAbstractDeviceProps, IState extend
         );
     }
 
-    renderBackdrop(): JSX.Element {
+    renderBackdrop(): React.JSX.Element {
         return (
             <Backdrop
                 sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.drawer + 1 }}
@@ -182,7 +184,7 @@ abstract class AbstractDevice<IProps extends IAbstractDeviceProps, IState extend
         )
     }
 
-    renderInformationModal(): JSX.Element {
+    renderInformationModal(): React.JSX.Element {
         let deviceInformationNewValue: any = this.state.deviceInformation;
         const handleTextInputChange = (event: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>): void => {
             try {

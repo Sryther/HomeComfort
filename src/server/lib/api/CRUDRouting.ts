@@ -3,6 +3,7 @@ import {Request, Response, NextFunction, Router} from "express";
 import {Model as MongooseModel, Types} from "mongoose";
 import _ from "lodash";
 import ObjectIdVerifier from "./ObjectIdVerifier";
+import { CrudOperation, describe } from "./openapi";
 
 interface ICRUDRouting {
     get (req: Request, res: Response, next: NextFunction): any;
@@ -17,6 +18,23 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
 
     constructor(model: M) {
         this.Model = model;
+    }
+
+    /**
+     * Returns the CRUD handlers bound to this router, documented for the OpenAPI
+     * generator (request and response schemas come from the Mongoose model).
+     */
+    public handlers() {
+        const bind = (operation: CrudOperation, fn: (req: Request, res: Response, next: NextFunction) => Promise<any>) =>
+            describe(fn.bind(this), { crud: { operation, model: this.Model } });
+
+        return {
+            all: bind("list", this.all),
+            get: bind("get", this.get),
+            create: bind("create", this.create),
+            update: bind("update", this.update),
+            remove: bind("remove", this.remove),
+        };
     }
 
     public async all(req: Request, res: Response, next: NextFunction): Promise<any> {
@@ -126,15 +144,15 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
 
         try {
             if (item) {
-                console.log(`[${this.Model.modelName}] before .delete()`);
-                await item.delete();
-                console.log(`[${this.Model.modelName}] after .delete()`);
+                console.log(`[${this.Model.modelName}] before .deleteOne()`);
+                await item.deleteOne();
+                console.log(`[${this.Model.modelName}] after .deleteOne()`);
                 return res.sendStatus(200);
             } else {
                 return res.sendStatus(404);
             }
         } catch (e: any) {
-            console.error(`[${this.Model.modelName}] remove .delete()`);
+            console.error(`[${this.Model.modelName}] error .deleteOne()`);
             console.error(e);
             return res.status(500).send(e.message);
         }
@@ -142,11 +160,12 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
 }
 
 const createRouter = (crudRouter: CRUDRouter<typeof MongooseModel>, router: Router = express.Router()) => {
-    router.get('/', crudRouter.all.bind(crudRouter));
-    router.get('/:id', crudRouter.get.bind(crudRouter));
-    router.post('/', crudRouter.create.bind(crudRouter));
-    router.put('/:id', crudRouter.update.bind(crudRouter));
-    router.delete('/:id', crudRouter.remove.bind(crudRouter));
+    const handlers = crudRouter.handlers();
+    router.get('/', handlers.all);
+    router.get('/:id', handlers.get);
+    router.post('/', handlers.create);
+    router.put('/:id', handlers.update);
+    router.delete('/:id', handlers.remove);
 
     return router;
 };

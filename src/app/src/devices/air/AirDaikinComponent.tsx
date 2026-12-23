@@ -162,12 +162,12 @@ class AirDaikinComponent extends AbstractDevice<IAirDaikinComponentProps, IAirDa
         }
     }
 
-    getPossibleActions(): Array<JSX.Element>{
+    getPossibleActions(): Array<React.JSX.Element>{
         if (_.isNil(this.state) || _.isNil(this.state.acControl)) {
             return [];
         }
 
-        const listItemsMode: Map<string, JSX.Element> = new Map<string, JSX.Element>([
+        const listItemsMode: Map<string, React.JSX.Element> = new Map<string, React.JSX.Element>([
             ["HOT", (<MenuItem key={"HOT" + uuidv4()} onClick={async () => await this.setMode.bind(this)("HOT")}>
                 <ListItemIcon><LocalFireDepartment sx={{"color": "orange"}} /></ListItemIcon>
                 <ListItemText>Mode chauffage</ListItemText>
@@ -189,7 +189,7 @@ class AirDaikinComponent extends AbstractDevice<IAirDaikinComponentProps, IAirDa
                 <ListItemText>Mode déshumidification</ListItemText>
             </MenuItem>)]
         ]);
-        const listItemsSpecialMode: Map<string, JSX.Element> = new Map<string, JSX.Element>([
+        const listItemsSpecialMode: Map<string, React.JSX.Element> = new Map<string, React.JSX.Element>([
             ["STREAMER", (<MenuItem key={"STREAMER" + uuidv4()} onClick={async () => {
                 await this.resetActualSpecialMode.bind(this)();
                 await this.setSpecialMode.bind(this)("STREAMER");
@@ -212,7 +212,7 @@ class AirDaikinComponent extends AbstractDevice<IAirDaikinComponentProps, IAirDa
                 <ListItemText>Mode économique</ListItemText>
             </MenuItem>)]
         ]);
-        const listItemsSuperSpecialMode: Map<string, JSX.Element> = new Map<string, JSX.Element>([
+        const listItemsSuperSpecialMode: Map<string, React.JSX.Element> = new Map<string, React.JSX.Element>([
             ["POWERFUL/STREAMER", (<MenuItem key={"POWERFUL/STREAMER" + uuidv4()} onClick={async () => {
                 await this.resetActualSpecialMode.bind(this)();
                 await this.setSpecialMode.bind(this)("POWERFUL");
@@ -235,7 +235,7 @@ class AirDaikinComponent extends AbstractDevice<IAirDaikinComponentProps, IAirDa
         listItemsSpecialMode.delete(this.state.acControl.specialMode);
         listItemsSuperSpecialMode.delete(this.state.acControl.specialMode);
 
-        const menu: Array<JSX.Element> = Array.from(listItemsMode.values());
+        const menu: Array<React.JSX.Element> = Array.from(listItemsMode.values());
         menu.push(<Divider key={"divideStandardWithSpecial" + uuidv4()} />);
         for (const itemSpecial of Array.from(listItemsSpecialMode.values())) {
             menu.push(itemSpecial);
@@ -425,7 +425,7 @@ class AirDaikinComponent extends AbstractDevice<IAirDaikinComponentProps, IAirDa
                         }
                     </Popover>
                     {!_.isNil(this.state) && !_.isNil(this.state.acControl) ?
-                        <Typography variant="subtitle1" color="text.secondary" component="div" sx={{ display: 'flex' }} onClick={(event: React.MouseEvent) => this.openAdditionalInformationPopover.bind(this)(event)}>
+                        <Typography variant="subtitle1" component="div" sx={{ color: 'text.secondary', display: 'flex' }} onClick={(event: React.MouseEvent) => this.openAdditionalInformationPopover.bind(this)(event)}>
                             <Tooltip title={"Température demandée"}>
                                 <Box sx={{display: 'flex', m: 0.5}}>
                                     <Thermostat/>

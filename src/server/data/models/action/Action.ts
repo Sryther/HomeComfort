@@ -1,5 +1,5 @@
 import {Document, model, Schema} from "mongoose";
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 
 /**
  * Represents an action document that extends the base Document interface.
@@ -17,7 +17,7 @@ import { v4 as uuidv4 } from 'uuid';
  * @property {number} [order] - Specifies the order or priority of the action. This is optional.
  * @property {string} [_id] - An optional unique identifier for the action document.
  */
-export interface ActionDocument extends Document {
+export interface ActionDocument extends Document<string> {
     deviceType?: string,
     deviceId: string,
     description?: string,
@@ -25,7 +25,7 @@ export interface ActionDocument extends Document {
     httpVerb?: string,
     args?: any,
     order?: number,
-    _id?: string
+    _id: string
 }
 
 /**
@@ -79,7 +79,7 @@ export const ActionSchema = new Schema<ActionDocument>({
     },
     _id: {
         type: String,
-        default: () => uuidv4(),
+        default: () => randomUUID(),
         required: false
     }
 });

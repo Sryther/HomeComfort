@@ -1,7 +1,11 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_VERSION=22.11.0
-FROM node:${NODE_VERSION}-slim AS deps
+ARG NODE_VERSION=24
+
+# The bundle is plain static files (HTML/JS/CSS), identical for every target
+# platform: build it once on the native platform of the builder instead of under
+# QEMU emulation (Vite's native toolchain has no 32-bit ARM build anyway).
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-slim AS deps
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json ./
@@ -11,8 +15,11 @@ FROM deps AS build
 COPY . .
 RUN npm run build
 
-FROM nginx:1.27-alpine-slim AS runtime
-COPY --from=build /usr/src/app/build /usr/share/nginx/html
+FROM nginx:stable-alpine-slim AS runtime
 
+# Apply the latest Alpine security updates on top of the base image.
+RUN apk upgrade --no-cache
+
+COPY --from=build /usr/src/app/build /usr/share/nginx/html
 
 EXPOSE 80

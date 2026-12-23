@@ -146,7 +146,7 @@ export default class SchedulesPage extends Component<{}, State> {
                     {schedules.map((s: any) => (
                         <Card key={s._id} sx={{ m: 0.5 }}>
                             <CardContent>
-                                <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                                <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                     <Box>
                                         <Typography variant="subtitle1">{s.cronExpression}</Typography>
                                         <Typography variant="body2" sx={{ opacity: 0.8 }}>

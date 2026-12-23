@@ -78,10 +78,10 @@ async function discoverBridge(req: Request, res: Response, next: NextFunction): 
             const lights: LightsType[] = await authenticatedApi.lights.getAll();
             const foundLights = [];
             for (const light of lights) {
-                const lightsKnown = await Light.find({idHue: light.id});
+                const lightsKnown = await Light.find({idHue: String(light.id)});
                 if (lightsKnown.length === 0) {
                     const createdLight = await Light.create({
-                        idHue: light.id,
+                        idHue: String(light.id),
                         name: light.name,
                         state: light.state,
                         bridge: bridge._id,
@@ -283,7 +283,7 @@ async function setLightState(req: Request, res: Response, next: NextFunction): P
 
         try {
             await authenticatedApi.lights.setLightState(light.idHue, state);
-            return res.send(200);
+            return res.sendStatus(200);
         } catch (error: any) {
             console.error(`Couldn't set state of light ${light.name} (${light.idHue}) of bridge ${bridge.name}`, error);
             return res.status(500).send(error.message);

@@ -3,10 +3,11 @@ import Scene from "../../data/models/scene/Scene";
 import {NextFunction, Request, Response} from "express";
 import CRONManager from "../../lib/api/CRONManager";
 import _ from "lodash";
+import { describe, describeRouter } from "../../lib/api/openapi";
 
-const router = CRUDRouting.createRouter(new CRUDRouting.CRUDRouter<typeof Scene>(Scene));
+const router = describeRouter(CRUDRouting.createRouter(new CRUDRouting.CRUDRouter<typeof Scene>(Scene)), { tag: "Scenes" });
 
-router.post("/:id", async (req: Request, res: Response, next: NextFunction) => {
+router.post("/:id", describe(async (req: Request, res: Response, next: NextFunction) => {
     const sceneId = req.params.id;
     try {
         const scene = await Scene.findById(sceneId);
@@ -19,9 +20,12 @@ router.post("/:id", async (req: Request, res: Response, next: NextFunction) => {
         console.error(error);
         return res.status(500).send(error.message);
     }
-});
+}, {
+    summary: "Run every action of the scene",
+    responses: { "200": { description: "Scene run" }, "404": { description: "Scene not found" } },
+}));
 
-router.delete("/:id/action/:actionId", async (req: Request, res: Response, next: NextFunction) => {
+router.delete("/:id/action/:actionId", describe(async (req: Request, res: Response, next: NextFunction) => {
     const sceneId = req.params.id;
     try {
         const scene = await Scene.findById(sceneId);
@@ -57,6 +61,10 @@ router.delete("/:id/action/:actionId", async (req: Request, res: Response, next:
         console.error(error);
         return res.status(500).send(error.message);
     }
-});
+}, {
+    summary: "Remove an action from the scene",
+    params: { actionId: "Identifier of the action (UUID)" },
+    responses: { "200": { description: "Action removed" }, "404": { description: "Scene or action not found" } },
+}));
 
 export default router;

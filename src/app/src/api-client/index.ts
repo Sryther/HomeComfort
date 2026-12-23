@@ -2,7 +2,7 @@ import axios, {AxiosError, AxiosInstance, AxiosRequestConfig, AxiosResponse} fro
 import {toast} from 'react-toastify';
 import _ from "lodash";
 
-const { API_HOST } = process.env;
+const API_HOST = import.meta.env.VITE_API_HOST;
 
 /**
  * Represents a singleton API client for making HTTP requests to a specified backend API.

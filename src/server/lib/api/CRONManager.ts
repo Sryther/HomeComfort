@@ -1,5 +1,5 @@
-import Cron from 'cron';
-import {ObjectId} from "mongoose";
+import { CronJob } from 'cron';
+import {Types} from "mongoose";
 import cronstrue from 'cronstrue/i18n';
 import axios, {Method, AxiosRequestConfig} from "axios";
 
@@ -9,7 +9,7 @@ import {SceneDocument} from "../../data/models/scene/Scene";
 import {ActionDocument} from "../../data/models/action/Action";
 import { log } from "../logger";
 
-const addSchedule = async (deviceType: string | undefined, deviceId: ObjectId | string | undefined, cronExpression: string, description: string, route: string, httpVerb: string, args: any): Promise<ScheduleDocument> => {
+const addSchedule = async (deviceType: string | undefined, deviceId: Types.ObjectId | string | undefined, cronExpression: string, description: string, route: string, httpVerb: string, args: any): Promise<ScheduleDocument> => {
     const schedule = new Schedule({
         cronExpression: cronExpression,
         description: cronstrue.toString(cronExpression, {locale: "fr"}) + "\n" + description,
@@ -37,14 +37,14 @@ const removeSchedule = async (id: string): Promise<boolean> => {
     const schedule = await Schedule.findById(id);
     if (schedule) {
         console.log(`Deleting schedule ${schedule._id} for device ${schedule.action.deviceId} (${schedule.action.deviceType}): ${schedule.action.description}.`);
-        await schedule.remove();
+        await schedule.deleteOne();
         return true;
     }
     return false;
 }
 
 export default class CRONManager {
-    static cronjobs: Map<string, Cron.CronJob> = new Map();
+    static cronjobs: Map<string, CronJob> = new Map();
 
     static axiosInstance = axios.create({
         baseURL: `http://127.0.0.1:${Config.getInstance().getApiPort()}`
@@ -70,7 +70,7 @@ export default class CRONManager {
      * existing job with the same id. The job map is keyed by the string form of the
      * schedule id so it can be looked up again on removal.
      */
-    static register(schedule: ScheduleDocument): Cron.CronJob {
+    static register(schedule: ScheduleDocument): CronJob {
         const id = String(schedule._id);
 
         const existing = this.cronjobs.get(id);
@@ -78,8 +78,12 @@ export default class CRONManager {
             existing.stop();
         }
 
-        const job = new Cron.CronJob(schedule.cronExpression, () => {
-            return this.runJob(schedule);
+        const job = new CronJob(schedule.cronExpression, async () => {
+            try {
+                await this.runJob(schedule);
+            } catch (error: any) {
+                log.error("CRON", `Job id=${id} failed: ${error?.message ?? error}`);
+            }
         });
         job.start();
 
@@ -135,7 +139,7 @@ export default class CRONManager {
         }
     }
 
-    static async addJob(deviceType: string | undefined, deviceId: ObjectId | string | undefined, cronExpression: string, description: string, route: string, httpVerb: string, args: any): Promise<ScheduleDocument | null> {
+    static async addJob(deviceType: string | undefined, deviceId: Types.ObjectId | string | undefined, cronExpression: string, description: string, route: string, httpVerb: string, args: any): Promise<ScheduleDocument | null> {
         try {
             const schedule = await addSchedule(deviceType, deviceId, cronExpression, description, route, httpVerb, args);
 

@@ -1,5 +1,5 @@
 import {Document, model, Schema} from 'mongoose';
-import * as isIp from "is-ip";
+import { isIPv4, isIPv6 } from 'node:net';
 
 /**
  * Represents a bridge document that extends the base `Document` interface.
@@ -39,7 +39,7 @@ const BridgeSchema = new Schema<BridgeDocument>({
     },
     ip: {
         type: String,
-        validate: isIp.v4,
+        validate: isIPv4,
         required: true
     },
     user: {

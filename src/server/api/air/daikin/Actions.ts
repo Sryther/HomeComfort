@@ -245,9 +245,9 @@ const setValues = async (req: Request, res: Response, next: NextFunction): Promi
                 } else {
                     let result;
                     if (!_.isNil(acParams.specialMode)) {
-                        result = await setSpecialMode(req.params.id, acParams.specialMode, acParams.specialModeActive);
+                        result = await setSpecialMode(req.params.id as string, acParams.specialMode, acParams.specialModeActive);
                     } else {
-                        result = await setValuesRaw(req.params.id, acParams);
+                        result = await setValuesRaw(req.params.id as string, acParams);
                     }
                     return res.status(200).send(result);
                 }

@@ -11,14 +11,12 @@ export default function Page(props: {
     <Box>
       <Stack
         direction="row"
-        justifyContent="space-between"
-        alignItems="flex-start"
-        sx={{ mb: 2 }}
+        sx={{ justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}
       >
         <Box>
           <Typography variant="h5">{props.title}</Typography>
           {props.subtitle && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
               {props.subtitle}
             </Typography>
           )}
