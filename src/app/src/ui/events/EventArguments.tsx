@@ -34,11 +34,11 @@ const LABELS: Record<string, string> = {
     mode: "Mode",
     name: "Nom",
     numberOfDevices: "Nombre d’équipements",
-    on: "Allumé",
+    on: "État",
     order: "Ordre",
     password: "Mot de passe",
     port: "Port",
-    power: "Alimentation",
+    power: "État",
     route: "Route",
     sat: "Saturation",
     sceneId: "Scène",
@@ -66,6 +66,22 @@ const COLLAPSED_COUNT = 5;
 const MAX_TEXT_LENGTH = 160;
 
 const numberFormat = new Intl.NumberFormat("fr-FR");
+
+const MODES: Record<string, string> = { HOT: "Chauffage", COLD: "Froid", AUTO: "Auto", AUTO1: "Auto", AUTO2: "Auto", FAN: "Ventilation", DEHUMDID: "Déshumidification", DEHUMIDIFICATOR: "Déshumidification" };
+const SPECIAL_MODES: Record<string, string> = { "": "Aucun", ECONO: "Éco", STREAMER: "Purification", POWERFUL: "Puissant", "ECONO/STREAMER": "Éco + purification" };
+const FAN_RATES: Record<string, string> = { AUTO: "Auto", SILENCE: "Silencieux", A: "Auto", B: "Silencieux" };
+
+/** Some values, in words: modes, brightness in %, temperatures. */
+function readable(name: string, value: any): string | undefined {
+    if (name === "mode" && typeof value === "string") return MODES[value];
+    if (name === "specialMode" && typeof value === "string") return SPECIAL_MODES[value];
+    if (name === "fanRate") return FAN_RATES[String(value)] ?? (/^\d$/.test(String(value)) ? `Niveau ${value}` : undefined);
+    if ((name === "bri" || name === "brightness") && typeof value === "number") return `${Math.round(value / 254 * 100)} %`;
+    if (name === "targetTemperature" && typeof value === "number") return `${numberFormat.format(value)} °C`;
+    if (name === "targetHumidity" && typeof value === "number") return `${numberFormat.format(value)} %`;
+    if ((name === "on" || name === "power") && typeof value === "boolean") return value ? "Allumé" : "Éteint";
+    return undefined;
+}
 
 export function labelOf(key: string): string {
     if (LABELS[key]) return LABELS[key];
@@ -103,6 +119,8 @@ function Value({ name, value }: { name: string; value: any }) {
     if (isEmptyValue(value)) {
         return <Typography variant="body2" component="span" sx={{ color: "text.secondary" }}>{Array.isArray(value) ? "aucun" : "—"}</Typography>;
     }
+    const words = readable(name, value);
+    if (words) return <Typography variant="body2" component="span">{words}</Typography>;
     if (isScalar(value)) {
         return <Typography variant="body2" component="span" sx={{ wordBreak: "break-word" }}>{formatScalar(value)}</Typography>;
     }
