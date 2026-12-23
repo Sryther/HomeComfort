@@ -225,10 +225,16 @@ export class XiaomiCloud {
         return [...found.values()];
     }
 
-    /** Downloads a file uploaded by a device (robot maps). */
-    async interimFile(country: string, objectName: string): Promise<Buffer> {
-        let answer = await this.request(country, "/v2/home/get_interim_file_url", { obj_name: objectName });
-        if (!answer?.result?.url) answer = await this.request(country, "/v2/home/get_interim_file_url_pro", { obj_name: objectName });
+    /**
+     * Downloads a file uploaded by a device (robot maps). The Xiaomi robots
+     * (xiaomi.vacuum.*) keep theirs behind the "_pro" address: the other one
+     * gives them an empty file. Each address is the fallback of the other.
+     */
+    async interimFile(country: string, objectName: string, pro = false): Promise<Buffer> {
+        const paths = ["/v2/home/get_interim_file_url_pro", "/v2/home/get_interim_file_url"];
+        if (!pro) paths.reverse();
+        let answer = await this.request(country, paths[0], { obj_name: objectName });
+        if (!answer?.result?.url) answer = await this.request(country, paths[1], { obj_name: objectName });
         const url = answer?.result?.url;
         if (!url) throw new Error(`No file for this map (code ${answer?.code}).`);
         const file = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT) });
