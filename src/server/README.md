@@ -162,6 +162,19 @@ for 20 seconds at most. Roborock robots: the parsed map, as before.
   robot (`get_properties` with `[{"did":"x","siid":2,"piid":2}]` on a MIoT robot).
 - `GET /api/cleaning/roborocks/browse`: the miIO devices answering on the local network.
 
+### Projection screens (Lumene)
+
+The screen is driven through a serial port (2400 bauds, `FF EE EE EE xx`
+commands): `POST /api/projection-screen/lumene/:id/up|down|stop`. Its
+controller only receives: it tells neither its position nor whether it moves.
+Helix estimates it from the last command it sent and the travel time of the
+screen (`travelTime`, 30 s by default, set in the screen's form):
+`GET /api/projection-screen/lumene/:id/position` answers `{ position (0 rolled
+up, 100 down, null unknown), moving, state ("up", "down", "partial",
+"moving", "unknown"), until?, travelTime, estimated: true }`, and the commands
+answer the same. The last command is kept in the `screenmotions` collection; a
+command given with the screen's own remote is not seen.
+
 ### Daikin air conditioners
 
 The units are reached through the local HTTP API of their Wi-Fi adapter (BRP069…), with

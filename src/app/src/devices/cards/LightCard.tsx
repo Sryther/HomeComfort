@@ -8,6 +8,9 @@ import DeviceCard, { SettingsSection } from "./DeviceCard";
 import { lightApi } from "./api";
 import { useDebouncedSender, useDeviceAction, usePolling } from "./hooks";
 
+/** Steps of the brightness slider, in percent. */
+const BRIGHTNESS_STEP = 5;
+
 /** Hue reports a brightness from 1 to 254; the API sets it in percent. */
 const toPercent = (bri: number | undefined): number => Math.max(1, Math.round(((bri ?? 0) / 254) * 100));
 
@@ -44,17 +47,19 @@ export default function LightCard({ device }: { device: HomeDevice }) {
             actions={state && (
                 <Box>
                     <Typography variant="body2" id={`brightness-${id}`} sx={{ color: "text.secondary", mb: 0.5 }}>Luminosité</Typography>
-                    <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                    {/* Room around the slider: its thumb goes past the ends of the track. */}
+                    <Stack direction="row" spacing={3} sx={{ alignItems: "center" }}>
                         <Brightness4 sx={{ color: "text.secondary" }} aria-hidden />
                         <Slider
-                            value={on ? shownBrightness : 0}
+                            value={on ? Math.round(shownBrightness / BRIGHTNESS_STEP) * BRIGHTNESS_STEP : 0}
                             min={0}
                             max={100}
+                            step={BRIGHTNESS_STEP}
                             valueLabelDisplay="auto"
                             valueLabelFormat={(value) => `${value} %`}
                             aria-labelledby={`brightness-${id}`}
                             onChange={(_, value) => {
-                                const next = Math.max(1, value as number);
+                                const next = Math.max(BRIGHTNESS_STEP, value as number);
                                 setBrightness(next);
                                 if (!on) setData((current: any) => current && { ...current, on: true });
                                 sendBrightness(next);

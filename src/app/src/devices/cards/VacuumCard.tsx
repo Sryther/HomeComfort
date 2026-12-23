@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, Box, Button, Chip, LinearProgress, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, LinearProgress, Stack, Tooltip, Typography } from "@mui/material";
 import { CleaningServices, EvStation, Key, NotificationsActive, Pause, PlayArrow, Stop } from "@mui/icons-material";
 
 import { HomeDevice } from "../../home/homeDevices";
@@ -82,10 +82,22 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
         state?.cleaningTime ? formatDuration(state.cleaningTime) : null,
     ].filter(Boolean).join(" · ");
 
+    // Icons only: the name is in the tooltip and read by screen readers.
     const button = (label: string, icon: React.ReactElement, onClick: () => void, primary = false) => (
-        <Button variant={primary ? "contained" : "outlined"} size={primary ? "large" : "medium"} startIcon={icon} onClick={onClick} disabled={busy} fullWidth sx={{ minHeight: primary ? 52 : 48 }}>
-            {label}
-        </Button>
+        <Tooltip title={label}>
+            <Box component="span" sx={{ flex: 1, display: "flex" }}>
+                <Button
+                    variant={primary ? "contained" : "outlined"}
+                    aria-label={label}
+                    onClick={onClick}
+                    disabled={busy}
+                    fullWidth
+                    sx={{ minHeight: 52, "& svg": { fontSize: 28 } }}
+                >
+                    {icon}
+                </Button>
+            </Box>
+        </Tooltip>
     );
 
     const modeChoice = modes.length > 1 && (

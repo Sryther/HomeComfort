@@ -1,6 +1,7 @@
 import {Request, Response, NextFunction} from "express";
 import Lumene, {LumeneDocument} from "../../../data/models/projection-screen/lumene/Lumene";
 import Serial from "../../../lib/serial/Serial";
+import { DEFAULT_TRAVEL_TIME, positionOf, recordCommand } from "./Position";
 
 const UP_HEX_VALUE = [0xFF, 0xEE, 0xEE, 0xEE, 0xDD];
 const DOWN_HEX_VALUE = [0xFF, 0xEE, 0xEE, 0xEE, 0xEE];
@@ -33,7 +34,7 @@ const up = async (req: Request, res: Response, next: NextFunction): Promise<Resp
             //await Serial.write(screen.serialPortPath, 2400, ALLOW_CONTROL_HEX_VALUE);
             await Serial.write(screen.serialPortPath, 2400, UP_HEX_VALUE);
 
-            return res.sendStatus(200);
+            return res.status(200).json(await recordCommand(String(screen._id), "up", screen.travelTime ?? DEFAULT_TRAVEL_TIME));
         }
         return res.sendStatus(404);
     } catch (error: any) {
@@ -67,7 +68,7 @@ const down = async (req: Request, res: Response, next: NextFunction): Promise<Re
             //await Serial.write(screen.serialPortPath, 2400, ALLOW_CONTROL_HEX_VALUE);
             await Serial.write(screen.serialPortPath, 2400, DOWN_HEX_VALUE);
 
-            return res.sendStatus(200);
+            return res.status(200).json(await recordCommand(String(screen._id), "down", screen.travelTime ?? DEFAULT_TRAVEL_TIME));
         }
         return res.sendStatus(404);
     } catch (error: any) {
@@ -98,7 +99,7 @@ const stop = async (req: Request, res: Response, next: NextFunction): Promise<Re
             await Serial.write(screen.serialPortPath, 2400, ALLOW_CONTROL_HEX_VALUE);
             await Serial.write(screen.serialPortPath, 2400, STOP_HEX_VALUE);
 
-            return res.sendStatus(200);
+            return res.status(200).json(await recordCommand(String(screen._id), "stop", screen.travelTime ?? DEFAULT_TRAVEL_TIME));
         }
         return res.sendStatus(404);
     } catch (error: any) {
@@ -107,4 +108,19 @@ const stop = async (req: Request, res: Response, next: NextFunction): Promise<Re
     }
 };
 
-export default { up, down, stop };
+/**
+ * GET /:id/position: where the screen is, estimated from the last command
+ * Helix sent and the travel time (the screen does not report it).
+ */
+const position = async (req: Request, res: Response): Promise<Response> => {
+    try {
+        const screen = await Lumene.findById(req.params.id);
+        if (!screen) return res.sendStatus(404);
+        return res.status(200).json(await positionOf(String(screen._id), screen.travelTime ?? DEFAULT_TRAVEL_TIME));
+    } catch (error: any) {
+        console.error(error);
+        return res.status(500).send(error.message);
+    }
+};
+
+export default { up, down, stop, position };

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "react-toastify";
-import { Box, Button, Chip, IconButton, Stack, Switch, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
-import { AcUnit, Add, Air, Autorenew, Bolt, LocalFireDepartment, Opacity, Remove } from "@mui/icons-material";
+import { Box, Button, Chip, IconButton, Stack, Switch, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from "@mui/material";
+import { AcUnit, Add, Air, Autorenew, Bolt, Home, LocalFireDepartment, Opacity, Park, Remove, Stop, WaterDrop } from "@mui/icons-material";
 
 import { HomeDevice } from "../../home/homeDevices";
 import DeviceCard, { SettingsSection } from "./DeviceCard";
@@ -144,12 +144,13 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
         ? [`Allumée`, modeLabel(control.mode), powerful.active ? "Puissant" : "", lasting ? specialModeLabel(lasting) : ""].filter(Boolean).join(" · ")
         : "Éteinte";
 
+    // Short readings, the icon says what they are (and the tooltip, in words).
     const sensors = [
         // The unit gives "-" (or nothing) for a sensor it does not have.
-        isReading(sensor.indoorTemperature) ? `Intérieur ${formatNumber(Number(sensor.indoorTemperature))} °C` : null,
-        isReading(sensor.outdoorTemperature) ? `Extérieur ${formatNumber(Number(sensor.outdoorTemperature))} °C` : null,
-        isReading(sensor.indoorHumidity) ? `Humidité ${formatNumber(Number(sensor.indoorHumidity))} %` : null,
-    ].filter((reading): reading is string => !!reading);
+        isReading(sensor.indoorTemperature) ? { label: "Intérieur", icon: <Home />, value: `${formatNumber(Number(sensor.indoorTemperature))}\u00a0°C` } : null,
+        isReading(sensor.outdoorTemperature) ? { label: "Extérieur", icon: <Park />, value: `${formatNumber(Number(sensor.outdoorTemperature))}\u00a0°C` } : null,
+        isReading(sensor.indoorHumidity) ? { label: "Humidité", icon: <WaterDrop />, value: `${formatNumber(Number(sensor.indoorHumidity))}\u00a0%` } : null,
+    ].filter((reading): reading is { label: string; icon: React.ReactElement; value: string } => !!reading);
 
     return (
         <DeviceCard
@@ -162,13 +163,19 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                             sx={{ flex: 1, minHeight: 48, whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 1, px: 1.5, borderRadius: "12px", bgcolor: "rgba(255,167,38,0.14)", color: "warning.main", fontWeight: 600 }}
                         >
                             <Bolt aria-hidden />
-                            {`Puissant · ${powerfulMinutes}\u00a0min`}
+                            {`${powerfulMinutes}\u00a0min`}
                         </Box>
-                        <Button variant="outlined" color="warning" disabled={pending === "powerful"} onClick={stopPowerful} sx={{ minHeight: 48 }}>Arrêter</Button>
+                        <Tooltip title="Arrêter le mode Puissant">
+                            <span>
+                                <Button variant="outlined" color="warning" aria-label="Arrêter le mode Puissant" disabled={pending === "powerful"} onClick={stopPowerful} sx={{ minHeight: 48, minWidth: 52, px: 0 }}>
+                                    <Stop />
+                                </Button>
+                            </span>
+                        </Tooltip>
                     </Stack>
                 ) : (
-                    <Button variant="outlined" startIcon={<Bolt />} disabled={pending === "powerful"} onClick={() => startPowerful(POWERFUL_DEFAULT)} sx={{ minHeight: 48 }}>
-                        {`Puissant ${POWERFUL_DEFAULT}\u00a0min`}
+                    <Button variant="outlined" startIcon={<Bolt />} disabled={pending === "powerful"} onClick={() => startPowerful(POWERFUL_DEFAULT)} aria-label={`Mode Puissant pendant ${POWERFUL_DEFAULT} minutes`} sx={{ minHeight: 48 }}>
+                        Puissant
                     </Button>
                 )
             )}
@@ -274,10 +281,13 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                             <Remove />
                         </IconButton>
                         <Box sx={{ textAlign: "center" }}>
-                            <Typography sx={{ fontSize: 36, fontWeight: 700, lineHeight: 1.1, opacity: power ? 1 : 0.6 }} aria-live="polite">
-                                {shownTarget !== undefined && !Number.isNaN(shownTarget) ? `${formatNumber(shownTarget)} °C` : "—"}
+                            <Typography
+                                sx={{ fontSize: 36, fontWeight: 700, lineHeight: 1.1, opacity: power ? 1 : 0.6 }}
+                                aria-live="polite"
+                                aria-label={shownTarget !== undefined && !Number.isNaN(shownTarget) ? `Température demandée : ${formatNumber(shownTarget)} °C` : "Température demandée inconnue"}
+                            >
+                                {shownTarget !== undefined && !Number.isNaN(shownTarget) ? `${formatNumber(shownTarget)}\u00a0°C` : "—"}
                             </Typography>
-                            <Typography variant="body2" sx={{ color: "text.secondary" }}>Température demandée</Typography>
                         </Box>
                         <IconButton
                             onClick={() => changeTarget(0.5)}
@@ -289,15 +299,18 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                         </IconButton>
                     </Stack>
                     {sensors.length > 0 && (
-                        // Each reading stays whole on its line.
-                        <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center" }}>
-                            {sensors.map((reading, i) => (
-                                <React.Fragment key={reading}>
-                                    {i > 0 && " · "}
-                                    <Box component="span" sx={{ whiteSpace: "nowrap" }}>{reading}</Box>
-                                </React.Fragment>
+                        <Stack direction="row" sx={{ justifyContent: "center", flexWrap: "wrap", columnGap: 2, rowGap: 0.5, color: "text.secondary" }}>
+                            {sensors.map((reading) => (
+                                <Tooltip key={reading.label} title={reading.label}>
+                                    <Box
+                                        aria-label={`${reading.label} : ${reading.value}`}
+                                        sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, whiteSpace: "nowrap", fontSize: 14, "& svg": { fontSize: 17, opacity: 0.8 } }}
+                                    >
+                                        {reading.icon}{reading.value}
+                                    </Box>
+                                </Tooltip>
                             ))}
-                        </Typography>
+                        </Stack>
                     )}
                 </Stack>
             )}
