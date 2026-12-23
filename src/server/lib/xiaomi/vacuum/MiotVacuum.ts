@@ -1,4 +1,4 @@
-import { MiioClient } from "../miio/MiioClient";
+import { MiioTransport } from "./RobotLink";
 import { FanSpeed, MapSource, VacuumAction, VacuumActivity, VacuumDriver, VacuumStatus } from "./types";
 
 /**
@@ -148,7 +148,7 @@ export function parseFaultIds(value: unknown): number[] | undefined {
 interface PropertyResult { siid: number; piid: number; code: number; value?: unknown }
 
 export class MiotVacuum implements VacuumDriver {
-    constructor(private readonly client: MiioClient, readonly model: string, private readonly spec: MiotVacuumSpec) {}
+    constructor(private readonly client: MiioTransport, readonly model: string, private readonly spec: MiotVacuumSpec) {}
 
     fanSpeeds(): FanSpeed[] {
         return this.spec.fanSpeeds;
@@ -206,7 +206,13 @@ export class MiotVacuum implements VacuumDriver {
         const prop = this.spec.mapObject;
         if (!prop) return undefined;
         const [result] = await this.client.call<PropertyResult[]>("get_properties", [{ did: "map", siid: prop.siid, piid: prop.piid }]);
-        const value = result?.code === 0 && typeof result.value === "string" ? result.value.trim() : "";
+        let value = result?.code === 0 && typeof result.value === "string" ? result.value.trim() : "";
+        // Some robots wrap it: {"index": 0, "obj_name": "…"}.
+        if (value.startsWith("{")) {
+            try {
+                value = String(JSON.parse(value).obj_name ?? "").trim();
+            } catch { /* taken as it is */ }
+        }
         if (!value) return undefined;
         const [objectName, key] = value.split(",");
         return { format: "dreame", objectName, ...(key ? { key } : {}) };

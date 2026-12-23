@@ -18,7 +18,10 @@ npm start
 
 Requires Node.js 22+ and MongoDB 4.2+ (Mongoose 9). Configuration is read from the
 environment (or a `.env` file): `DATABASE_URI`, `DATABASE_PORT`, `DATABASE_DBNAME`,
-`DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_AUTH`, `API_HOSTNAME`, `API_PORT`.
+`DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_AUTH`, `API_HOSTNAME`, `API_PORT`, and `HELIX_SECRET`
+(16 characters at least, e.g. `openssl rand -base64 32`): the key of the Xiaomi session saved in the
+database. Without it, the session is kept in memory only and lost at each restart. Changing it asks for
+a new sign-in.
 
 ### API documentation
 
@@ -97,17 +100,31 @@ paired again.
 
 #### Xiaomi account
 
-Helix signs in to the Xiaomi account (Mi Home / Xiaomi Home) to read the tokens and the maps
-(`lib/xiaomi/cloud`). By QR code, scanned with the Xiaomi Home app, or with the identifier and the
+Helix signs in to the Xiaomi account (Mi Home / Xiaomi Home) to read the tokens and the maps, and to
+drive the robots through the cloud (`lib/xiaomi/cloud`). By QR code, scanned with the Xiaomi Home app, or with the identifier and the
 password, then a code sent by e-mail or SMS when Xiaomi asks for one.
 
 - The identifier, the password and the code are only sent to Xiaomi: they are never stored, logged or
   written in the history (the `/api/xiaomi/cloud` requests are not recorded, and the `password`, `code`,
   `token`… fields are left out of the recorded arguments of the other requests).
-- The session is kept in the memory of the server only: it ends when the server restarts, or with
-  `DELETE /api/xiaomi/cloud/session`. Sign in again to renew a token or read a map.
-- Only the token of the robot is saved, in the robot itself (the previous configuration can be restored,
-  as after an edit).
+- The session Xiaomi gives (`userId`, `ssecurity`, `serviceToken`, and the `passToken` that renews it
+  without the password) is kept in memory and, encrypted with `HELIX_SECRET` (AES-256-GCM), in the
+  `xiaomisessions` collection: it survives the restarts and is shared by the instances of the server
+  (each one looks for a newer session at most every 30 seconds). It is never logged.
+- When Xiaomi lets the session expire, Helix renews it with the `passToken` (one renewal for all the
+  requests running at the time). When Xiaomi refuses it (password changed, signed out of the
+  devices), the session is erased and the user signs in again.
+- `DELETE /api/xiaomi/cloud/session` (« Se déconnecter » in the app) erases it, in memory and in the
+  database.
+
+The session also drives the robots (`lib/xiaomi/vacuum/RobotLink.ts`):
+
+- The robot ignores the commands (wrong token: reset, paired again): the token of the account is taken,
+  saved in the robot (the previous configuration can be restored, as after an edit), and the command sent
+  again on the local network.
+- The robot does not answer on the local network: the commands go through the Xiaomi cloud (MIoT
+  properties and actions, other commands as a remote call), and the local network is tried again in the
+  background every minute.
 
 Routes: `POST /api/xiaomi/cloud/login` `{ username, password }` (answers `401 { twoFactor, url }` when a
 code is needed), `POST /api/xiaomi/cloud/login/code` `{ url, code }`, `POST /api/xiaomi/cloud/login/qr`

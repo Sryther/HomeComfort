@@ -53,6 +53,10 @@ services:
       DATABASE_AUTH: admin
       API_HOSTNAME: localhost
       API_PORT: 3000
+      # Key of the Xiaomi session saved in the database (16 characters at least):
+      # put `HELIX_SECRET=<openssl rand -base64 32>` in a `.env` file next to this
+      # one. Without it, sign in to the Xiaomi account again after each restart.
+      HELIX_SECRET: ${HELIX_SECRET:-}
   app:
     image: sryther/helix-app
     restart: always

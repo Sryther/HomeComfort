@@ -3,9 +3,11 @@ import zlib from "node:zlib";
 import { cloud, cloudDevices } from "../../cloud/session";
 import RRMapParser from "../../service/RRMapParser";
 import { VacuumDriver } from "../types";
-import { mapFromFile, renderMap, RenderedMap } from "./DreameMap";
+import { mapFromFile, renderMap, renderScene, RenderedMap } from "./DreameMap";
+import { decryptJsonMap, isJsonMapEnvelope, jsonMapScene } from "./XiaomiJsonMap";
 
 export { EncryptedMapError } from "./DreameMap";
+export { UndecryptableMapError } from "./XiaomiJsonMap";
 
 /** The robot is not in the Xiaomi account Helix is signed in to. */
 export class RobotNotInAccountError extends Error {
@@ -40,6 +42,11 @@ export async function robotMap(driver: VacuumDriver, did: () => string | undefin
         const pro = /^xiaomi\.vacuum\./.test(driver.model);
         const download = (objectName: string) => cloud().interimFile(device.country, objectName, pro);
         const file = await download(source.objectName);
+        // Xiaomi robots (X20 Max): an encrypted JSON map, keyed by the robot's id.
+        if (isJsonMapEnvelope(file)) {
+            const { scene, mapId } = jsonMapScene(decryptJsonMap(file, driver.model, device.did));
+            return { format: "image", updatedAt, ...renderScene(scene, mapId) };
+        }
         const { raw, saved } = await mapFromFile(file, driver.model, source.key, download);
         return { format: "image", updatedAt, ...renderMap(raw, driver.model, source.key, saved) };
     }

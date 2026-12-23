@@ -23,12 +23,13 @@ interface Props {
 /**
  * Sign-in to the Xiaomi account (by QR code, or with the identifier and the
  * password, then a code when Xiaomi asks for one) to take the token of the
- * robot. The identifiers are only sent to Xiaomi: Helix keeps neither them nor
- * the session, which ends when its server restarts.
+ * robot. The identifiers are only sent to Xiaomi and never kept; the server
+ * keeps the session (encrypted when it has a secret) and renews it.
  */
 export default function XiaomiAccountDialog({ open, onClose, purpose, robot, onDone }: Props) {
     const [step, setStep] = useState<Step>("checking");
     const [error, setError] = useState<string | null>(null);
+    const [persistent, setPersistent] = useState(true);
 
     const afterLogin = useCallback(() => {
         if (purpose === "login") {
@@ -44,7 +45,10 @@ export default function XiaomiAccountDialog({ open, onClose, purpose, robot, onD
         setError(null);
         setStep("checking");
         xiaomiApi.session()
-            .then((session) => session.connected ? afterLogin() : setStep("login"))
+            .then((session) => {
+                setPersistent(session.persistent !== false);
+                if (session.connected) afterLogin(); else setStep("login");
+            })
             .catch(() => setStep("login"));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
@@ -56,7 +60,7 @@ export default function XiaomiAccountDialog({ open, onClose, purpose, robot, onD
                 {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>{error}</Alert>}
                 {step === "checking" && <Box sx={{ display: "grid", placeItems: "center", py: 4 }}><CircularProgress /></Box>}
                 {(step === "login" || step === "code") && (
-                    <LoginForm step={step} setStep={setStep} setError={setError} onConnected={afterLogin} />
+                    <LoginForm step={step} setStep={setStep} setError={setError} onConnected={afterLogin} persistent={persistent} />
                 )}
                 {step === "devices" && <DeviceChoice robot={robot} setError={setError} onSaved={onDone} onSignedOut={() => setStep("login")} />}
             </DialogContent>
@@ -67,8 +71,9 @@ export default function XiaomiAccountDialog({ open, onClose, purpose, robot, onD
     );
 }
 
-function LoginForm({ step, setStep, setError, onConnected }: {
+function LoginForm({ step, setStep, setError, onConnected, persistent }: {
     step: "login" | "code";
+    persistent: boolean;
     setStep: (step: Step) => void;
     setError: (error: string | null) => void;
     onConnected: () => void;
@@ -79,7 +84,10 @@ function LoginForm({ step, setStep, setError, onConnected }: {
         <Stack spacing={2}>
             <Typography variant="body2" sx={{ color: "text.secondary" }}>
                 Connectez Helix au compte Xiaomi Home où se trouve le robot. Vos identifiants ne sont transmis qu’à Xiaomi et ne sont
-                jamais enregistrés ; la connexion prend fin au redémarrage du serveur Helix.
+                jamais enregistrés.{" "}
+                {persistent
+                    ? "Le serveur Helix garde la connexion, chiffrée, et la renouvelle tout seul ; « Se déconnecter » l’efface."
+                    : "La connexion prend fin au redémarrage du serveur Helix."}
             </Typography>
             {step === "login" && (
                 <Tabs value={tab} onChange={(_e, value) => { setTab(value); setError(null); }} variant="fullWidth">

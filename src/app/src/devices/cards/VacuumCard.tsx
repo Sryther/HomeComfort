@@ -9,6 +9,7 @@ import { useDeviceAction, usePolling } from "./hooks";
 import { formatNumber } from "./format";
 import VacuumMap from "./VacuumMap";
 import XiaomiAccountDialog from "./XiaomiAccountDialog";
+import XiaomiAccountStatus from "./XiaomiAccountStatus";
 
 type Activity = "cleaning" | "paused" | "returning" | "charging" | "docked" | "idle" | "error" | "other";
 
@@ -140,11 +141,16 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
                     </>
                 ),
                 access: (
-                    <SettingsSection title="Jeton du robot" description="Nécessaire pour piloter le robot. À récupérer à la première connexion, ou après avoir réinitialisé le robot ou l’avoir de nouveau associé à l’application Xiaomi Home.">
-                        <Button variant="outlined" startIcon={<Key />} onClick={() => setAccount({ purpose: "token" })}>
-                            Récupérer depuis le compte Xiaomi
-                        </Button>
-                    </SettingsSection>
+                    <>
+                        <SettingsSection title="Compte Xiaomi" description="Sert à afficher la carte, à reprendre le jeton du robot quand il change, et à piloter le robot par Internet quand il ne répond pas sur le réseau local.">
+                            <XiaomiAccountStatus onSignIn={() => setAccount({ purpose: "login" })} refreshKey={account} />
+                        </SettingsSection>
+                        <SettingsSection title="Jeton du robot" description="Nécessaire pour piloter le robot sur le réseau local. Une fois connecté au compte Xiaomi, il est repris tout seul si le robot le refuse (après une réinitialisation, par exemple).">
+                            <Button variant="outlined" startIcon={<Key />} onClick={() => setAccount({ purpose: "token" })}>
+                                Récupérer depuis le compte Xiaomi
+                            </Button>
+                        </SettingsSection>
+                    </>
                 ),
             }}
         >

@@ -7,8 +7,8 @@ import crypto from "node:crypto";
  * Sign-in: with the e-mail (or phone, or account id) and the password, with a
  * code received by e-mail or SMS when Xiaomi asks for one, or by scanning a QR
  * code with the Xiaomi Home app. The password is only sent to Xiaomi (as the
- * MD5 hash Xiaomi expects): neither it nor the session is kept by this class
- * beyond the object's life.
+ * MD5 hash Xiaomi expects) and never kept. The session (with its `passToken`,
+ * which renews it without the password) is given to the caller, who keeps it.
  *
  * Requests to the API are signed and RC4-encrypted with a key derived from the
  * `ssecurity` given at sign-in.
@@ -20,6 +20,25 @@ export interface CloudSession {
     userId: string;
     ssecurity: string;
     serviceToken: string;
+    /** Long-lived token of the account: opens a new session without the password. */
+    passToken?: string;
+    cUserId?: string;
+}
+
+/** The session expired and could not be renewed: the user signs in again. */
+export class SessionExpiredError extends Error {
+    constructor() {
+        super("The Xiaomi session has expired.");
+        this.name = "SessionExpiredError";
+    }
+}
+
+export interface CloudOptions {
+    /**
+     * Called when Xiaomi refuses the session: gives a renewed one (the request
+     * is then sent again, once), or throws.
+     */
+    renew?: (expired: CloudSession) => Promise<CloudSession>;
 }
 
 export interface CloudDevice {
@@ -93,9 +112,18 @@ export class XiaomiCloud {
     private readonly userAgent = `Android-7.1.1-1.0.0-ONEPLUS A3010-136-${randomLetters(13, "ABCDEF")} APP/com.xiaomi.mihome APPV/10.5.201`;
     private cookies: Record<string, string> = {};
     session?: CloudSession;
+    private readonly options: CloudOptions;
 
-    constructor(session?: CloudSession) {
+    constructor(session?: CloudSession, options: CloudOptions = {}) {
         this.session = session;
+        this.options = options;
+    }
+
+    /** The long-lived token of the account and the like, from the cookies and the answers. */
+    private accountTokens(...answers: any[]): Pick<CloudSession, "passToken" | "cUserId"> {
+        const passToken = answers.map((a) => a?.passToken).find(Boolean) ?? this.cookies.passToken;
+        const cUserId = answers.map((a) => a?.cUserId).find(Boolean) ?? this.cookies.cUserId;
+        return { ...(passToken ? { passToken: String(passToken) } : {}), ...(cUserId ? { cUserId: String(cUserId) } : {}) };
     }
 
     // ---- Sign-in ----
@@ -123,7 +151,7 @@ export class XiaomiCloud {
         if (!second.ssecurity || !second.userId || !second.location) throw new CloudLoginError(second.desc || "La connexion a été refusée par Xiaomi.", "other");
 
         const serviceToken = await this.followForServiceToken(sign.startsWith("http") ? sign : second.location);
-        this.session = { userId: String(second.userId), ssecurity: second.ssecurity, serviceToken };
+        this.session = { userId: String(second.userId), ssecurity: second.ssecurity, serviceToken, ...this.accountTokens(second) };
         return this.session;
     }
 
@@ -158,7 +186,7 @@ export class XiaomiCloud {
             else break;
         }
         if (!ssecurity || !this.cookies.serviceToken || !this.cookies.userId) throw new CloudLoginError("La connexion n’a pas abouti après le code.", "other");
-        this.session = { userId: this.cookies.userId, ssecurity, serviceToken: this.cookies.serviceToken };
+        this.session = { userId: this.cookies.userId, ssecurity, serviceToken: this.cookies.serviceToken, ...this.accountTokens(answer) };
         return this.session;
     }
 
@@ -184,7 +212,31 @@ export class XiaomiCloud {
         if (!data.ssecurity || !data.userId || !data.location) return undefined;
         this.cookies = { userId: String(data.userId), ...(data.cUserId ? { cUserId: data.cUserId } : {}), ...(data.passToken ? { passToken: data.passToken } : {}) };
         const serviceToken = await this.followForServiceToken(data.location);
-        this.session = { userId: String(data.userId), ssecurity: data.ssecurity, serviceToken };
+        this.session = { userId: String(data.userId), ssecurity: data.ssecurity, serviceToken, ...this.accountTokens(data) };
+        return this.session;
+    }
+
+    /**
+     * A new session from the `passToken` of the current one, without the
+     * password. Throws SessionExpiredError when Xiaomi refuses it (password
+     * changed, signed out of the devices…).
+     */
+    async renew(): Promise<CloudSession> {
+        const old = this.session;
+        if (!old?.passToken) throw new SessionExpiredError();
+        this.cookies = { userId: old.userId, passToken: old.passToken, ...(old.cUserId ? { cUserId: old.cUserId } : {}) };
+        let answer: any;
+        try {
+            answer = parseJson(await (await this.fetch(`${ACCOUNT_URL()}/pass/serviceLogin?sid=xiaomiio&_json=true`, {})).text());
+        } catch {
+            throw new SessionExpiredError();
+        }
+        if (answer.code !== 0 || !answer.ssecurity || !answer.location) throw new SessionExpiredError();
+        const serviceToken = await this.followForServiceToken(answer.location).catch(() => { throw new SessionExpiredError(); });
+        this.session = {
+            userId: String(answer.userId ?? old.userId), ssecurity: answer.ssecurity, serviceToken,
+            passToken: old.passToken, ...(old.cUserId ? { cUserId: old.cUserId } : {}), ...this.accountTokens(answer),
+        };
         return this.session;
     }
 
@@ -242,8 +294,21 @@ export class XiaomiCloud {
         return Buffer.from(await file.arrayBuffer());
     }
 
-    /** A signed and RC4-encrypted request to the API. */
+    /**
+     * A signed and RC4-encrypted request to the API. When Xiaomi refuses the
+     * session, it is renewed (see CloudOptions.renew) and the request sent again.
+     */
     async request(country: string, path: string, data: object): Promise<any> {
+        try {
+            return await this.send(country, path, data);
+        } catch (error) {
+            if (!(error instanceof SessionExpiredError) || !this.options.renew || !this.session) throw error;
+            this.session = await this.options.renew(this.session);
+            return this.send(country, path, data);
+        }
+    }
+
+    private async send(country: string, path: string, data: object): Promise<any> {
         const session = this.session;
         if (!session) throw new Error("Not signed in to the Xiaomi cloud.");
         const url = apiUrl(country) + path;
@@ -282,7 +347,7 @@ export class XiaomiCloud {
             },
             body: new URLSearchParams(params).toString(),
         });
-        if (response.status === 401 || response.status === 403) throw new Error("The Xiaomi session has expired.");
+        if (response.status === 401 || response.status === 403) throw new SessionExpiredError();
         if (!response.ok) throw new Error(`Xiaomi cloud error ${response.status}.`);
         const text = await response.text();
         return JSON.parse(rc4(key, Buffer.from(text, "base64")).toString("utf8"));

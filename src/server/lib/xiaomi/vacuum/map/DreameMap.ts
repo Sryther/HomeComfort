@@ -44,7 +44,7 @@ export class EncryptedMapError extends Error {
     }
 }
 
-interface Point { x: number; y: number }
+export interface Point { x: number; y: number }
 
 interface Frame {
     mapId: number;
@@ -303,11 +303,66 @@ export function sceneOf(raw: Buffer, model: string, key?: string, saved = false)
         } catch { /* the plain map is enough */ }
     }
 
+    const names: { [id: string]: string } = {};
+    for (const [id, info] of Object.entries<any>(frame.data.seg_inf ?? {})) {
+        if (info?.name) names[id] = Buffer.from(String(info.name), "base64").toString("utf8");
+    }
+
+    // Path: "S x,y" starts a line, "L dx,dy" goes on from the last point (mm).
+    const lines: Point[][] = [];
+    if (typeof frame.data.tr === "string") {
+        let position = { x: 0, y: 0 };
+        for (const match of frame.data.tr.matchAll(/([SL])(-?\d+),(-?\d+)/g)) {
+            const [, op, a, b] = match;
+            position = op === "S" ? { x: Number(a), y: Number(b) } : { x: position.x + Number(a), y: position.y + Number(b) };
+            if (op === "S" || lines.length === 0) lines.push([]);
+            lines[lines.length - 1].push(position);
+        }
+    }
+
+    return sceneFromGrid({
+        mapId: frame.mapId,
+        width: frame.width,
+        height: frame.height,
+        pixelSize: frame.pixelSize,
+        left: frame.left,
+        top: frame.top,
+        cellAt,
+        names,
+        lines,
+        robot: frame.robot,
+        charger: frame.charger.x !== 0 || frame.charger.y !== 0 ? frame.charger : undefined,
+    });
+}
+
+/** A grid of cells to turn into a scene. */
+export interface Grid {
+    mapId: number;
+    /** Size in cells; row 0 is the bottom (south) one. */
+    width: number;
+    height: number;
+    /** Size of a cell, in mm. */
+    pixelSize: number;
+    /** Position of the cell (0, 0), in cells. */
+    left: number;
+    top: number;
+    /** 0 outside, 1 to 61 room id, CELL_FLOOR, CELL_WALL. */
+    cellAt: (x: number, y: number) => number;
+    names: { [id: string]: string };
+    /** Path of the last cleaning, in mm. */
+    lines: Point[][];
+    /** Positions in mm; angle in degrees, counterclockwise. */
+    robot?: Point & { angle: number };
+    charger?: Point & { angle: number };
+}
+
+/** The scene of a grid: cropped to what is known, rows from the top. */
+export function sceneFromGrid(grid: Grid): { scene: MapScene; mapId: number } {
     // Bounding box of what is known, to crop the empty borders.
-    let minX = frame.width, minY = frame.height, maxX = -1, maxY = -1;
-    for (let y = 0; y < frame.height; y++) {
-        for (let x = 0; x < frame.width; x++) {
-            if (cellAt(x, y) !== CELL_OUTSIDE) {
+    let minX = grid.width, minY = grid.height, maxX = -1, maxY = -1;
+    for (let y = 0; y < grid.height; y++) {
+        for (let x = 0; x < grid.width; x++) {
+            if (grid.cellAt(x, y) !== CELL_OUTSIDE) {
                 if (x < minX) minX = x;
                 if (x > maxX) maxX = x;
                 if (y < minY) minY = y;
@@ -317,7 +372,7 @@ export function sceneOf(raw: Buffer, model: string, key?: string, saved = false)
     }
     if (maxX < 0) throw new Error("The map is empty.");
     minX = Math.max(0, minX - MARGIN); minY = Math.max(0, minY - MARGIN);
-    maxX = Math.min(frame.width - 1, maxX + MARGIN); maxY = Math.min(frame.height - 1, maxY + MARGIN);
+    maxX = Math.min(grid.width - 1, maxX + MARGIN); maxY = Math.min(grid.height - 1, maxY + MARGIN);
     const width = maxX - minX + 1;
     const height = maxY - minY + 1;
 
@@ -326,7 +381,7 @@ export function sceneOf(raw: Buffer, model: string, key?: string, saved = false)
     const sums = new Map<number, { x: number; y: number; n: number }>();
     for (let row = 0; row < height; row++) {
         for (let col = 0; col < width; col++) {
-            const cell = cellAt(minX + col, maxY - row);
+            const cell = grid.cellAt(minX + col, maxY - row);
             cells[row * width + col] = cell;
             if (cell >= 1 && cell <= 61) {
                 const sum = sums.get(cell) ?? { x: 0, y: 0, n: 0 };
@@ -338,16 +393,13 @@ export function sceneOf(raw: Buffer, model: string, key?: string, saved = false)
 
     // Position in mm → cell of the scene.
     const toCell = (p: Point) => ({
-        x: p.x / frame.pixelSize - frame.left - minX + 0.5,
-        y: maxY - (p.y / frame.pixelSize - frame.top) + 0.5,
+        x: p.x / grid.pixelSize - grid.left - minX + 0.5,
+        y: maxY - (p.y / grid.pixelSize - grid.top) + 0.5,
     });
     const round = (v: number) => Math.round(v * 100) / 100;
     const inside = (p: Point) => p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height;
 
-    const names: { [id: string]: string } = {};
-    for (const [id, info] of Object.entries<any>(frame.data.seg_inf ?? {})) {
-        if (info?.name) names[id] = Buffer.from(String(info.name), "base64").toString("utf8");
-    }
+    const names = grid.names;
     const rooms = [...sums.entries()]
         .filter(([, sum]) => sum.n > 20)
         .map(([id, sum]) => {
@@ -362,26 +414,14 @@ export function sceneOf(raw: Buffer, model: string, key?: string, saved = false)
                 }
             }
             return { id, name: names[id] || `Pièce ${id}`, x: round(x), y: round(y),
-                area: Math.round(sum.n * frame.pixelSize * frame.pixelSize / 1e5) / 10 };
+                area: Math.round(sum.n * grid.pixelSize * grid.pixelSize / 1e5) / 10 };
         })
         .sort((a, b) => a.id - b.id);
 
-    // Path: "S x,y" starts a line, "L dx,dy" goes on from the last point (mm).
-    const path: number[][] = [];
-    if (typeof frame.data.tr === "string") {
-        let position = { x: 0, y: 0 };
-        let line: number[] | undefined;
-        for (const match of frame.data.tr.matchAll(/([SL])(-?\d+),(-?\d+)/g)) {
-            const [, op, a, b] = match;
-            position = op === "S" ? { x: Number(a), y: Number(b) } : { x: position.x + Number(a), y: position.y + Number(b) };
-            const cell = toCell(position);
-            if (op === "S" || !line) {
-                line = [];
-                path.push(line);
-            }
-            line.push(round(cell.x), round(cell.y));
-        }
-    }
+    const path = grid.lines.map((line) => line.flatMap((point) => {
+        const cell = toCell(point);
+        return [round(cell.x), round(cell.y)];
+    }));
 
     // Angles: counterclockwise on the map, whose y axis is flipped here.
     const place = (p: Point & { angle: number }) => {
@@ -390,16 +430,16 @@ export function sceneOf(raw: Buffer, model: string, key?: string, saved = false)
     };
 
     return {
-        mapId: frame.mapId,
+        mapId: grid.mapId,
         scene: {
             width,
             height,
-            cellSize: frame.pixelSize,
+            cellSize: grid.pixelSize,
             cells: cells.toString("base64"),
             rooms,
             path: path.filter((line) => line.length >= 4),
-            robot: place(frame.robot),
-            charger: frame.charger.x !== 0 || frame.charger.y !== 0 ? place(frame.charger) : undefined,
+            robot: grid.robot && place(grid.robot),
+            charger: grid.charger && place(grid.charger),
         },
     };
 }
@@ -422,6 +462,11 @@ const SCALE = 3;
 /** Decodes a binary map: the scene, and a flat PNG image of it. */
 export function renderMap(raw: Buffer, model: string, key?: string, saved = false): RenderedMap {
     const { scene, mapId } = sceneOf(raw, model, key, saved);
+    return renderScene(scene, mapId);
+}
+
+/** A scene, with a flat PNG image of it. */
+export function renderScene(scene: MapScene, mapId: number): RenderedMap {
     const cells = Buffer.from(scene.cells, "base64");
     const width = scene.width * SCALE;
     const height = scene.height * SCALE;
