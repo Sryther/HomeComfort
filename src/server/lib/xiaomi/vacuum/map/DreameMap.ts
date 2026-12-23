@@ -168,10 +168,12 @@ export async function mapFromFile(file: Buffer, model: string, key?: string, dow
 
     const current = maps.find(isCurrent) ?? maps[0];
     if (!current) {
+        if (typeof list.map === "string" && list.map.trim() !== "") return { raw: unpackMap(list.map, model, key), saved: false };
         const fields = [...new Set(entries.flatMap((entry) => Object.keys(entry)))].join(", ") || "none";
+        const top = Object.keys(list).join(", ") || "none: empty file";
         throw new Error(failures.length
             ? `None of the ${entries.length} saved maps could be read: ${failures[0]}`
-            : `The map list has no map (${entries.length} entries, fields: ${fields}).`);
+            : `The map list has no map (${entries.length} entries, fields: ${fields}; file: ${top}).`);
     }
     return { raw: current, saved: true };
 }

@@ -37,7 +37,8 @@ export async function robotMap(driver: VacuumDriver, did: () => string | undefin
     const updatedAt = new Date().toISOString();
 
     if (source.format === "dreame") {
-        const download = (objectName: string) => cloud().interimFile(device.country, objectName);
+        const pro = /^xiaomi\.vacuum\./.test(driver.model);
+        const download = (objectName: string) => cloud().interimFile(device.country, objectName, pro);
         const file = await download(source.objectName);
         const { raw, saved } = await mapFromFile(file, driver.model, source.key, download);
         return { format: "image", updatedAt, ...renderMap(raw, driver.model, source.key, saved) };
