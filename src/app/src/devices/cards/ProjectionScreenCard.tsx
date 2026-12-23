@@ -23,6 +23,16 @@ export default function ProjectionScreenCard({ device }: { device: HomeDevice })
 
     return (
         <DeviceCard
+            actions={
+                <Stack direction="row" spacing={1.5}>
+                    <Button variant={last === "down" ? "outlined" : "contained"} size="large" startIcon={<ArrowDownward />} onClick={() => move("down")} disabled={pending !== null} fullWidth sx={{ minHeight: 52 }}>
+                        Descendre
+                    </Button>
+                    <Button variant={last === "down" ? "contained" : "outlined"} size="large" startIcon={<ArrowUpward />} onClick={() => move("up")} disabled={pending !== null} fullWidth sx={{ minHeight: 52 }}>
+                        Monter
+                    </Button>
+                </Stack>
+            }
             icon={<Fullscreen />}
             name={name}
             room={device.room}
@@ -32,15 +42,6 @@ export default function ProjectionScreenCard({ device }: { device: HomeDevice })
                 resource: { path: "projection-screen/lumene", id, name },
                 information: [["Port série", data.serialPortPath]],
             }}
-        >
-            <Stack direction="row" spacing={1.5}>
-                <Button variant={last === "down" ? "outlined" : "contained"} size="large" startIcon={<ArrowDownward />} onClick={() => move("down")} disabled={pending !== null} fullWidth sx={{ minHeight: 52 }}>
-                    Descendre
-                </Button>
-                <Button variant={last === "down" ? "contained" : "outlined"} size="large" startIcon={<ArrowUpward />} onClick={() => move("up")} disabled={pending !== null} fullWidth sx={{ minHeight: 52 }}>
-                    Monter
-                </Button>
-            </Stack>
-        </DeviceCard>
+        />
     );
 }

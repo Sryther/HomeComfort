@@ -24,6 +24,9 @@ interface VacuumState {
     resumable?: boolean;
     fanSpeed?: number;
     fanSpeeds?: Array<{ value: number; label: string }>;
+    /** Robots that also mop: mode of the next start, and the modes to choose from. */
+    cleaningMode?: number;
+    cleaningModes?: Array<{ value: number; label: string }>;
     errorCode?: number;
     errorLabel?: string;
     cleanedArea?: number;
@@ -49,6 +52,8 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
     const activity: Activity = state?.activity ?? (state?.cleaning ? "cleaning" : state?.charging ? "charging" : "idle");
     const atBase = activity === "charging" || activity === "docked";
     const busy = pending !== null;
+    // Out of its base for a cleaning: the map is shown on the card, live.
+    const running = activity === "cleaning" || activity === "returning" || activity === "paused" || (!!state?.resumable && !atBase);
 
     const act = (action: VacuumAction, messages: { success: string; failure: string }, value?: number) =>
         run(action, async () => {
@@ -56,7 +61,14 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
             if (next && typeof next === "object") setData(next);
         }, messages);
 
-    const start = () => act("start", { success: "nettoyage lancé", failure: "lancer le nettoyage" });
+    // Vacuum, mop or both: chosen before starting (the robot's own mode at first).
+    const [chosenMode, setChosenMode] = useState<number | undefined>(undefined);
+    const modes = state?.cleaningModes ?? [];
+    const mode = modes.find((m) => m.value === (chosenMode ?? state?.cleaningMode)) ?? modes[0];
+    const start = () => act("start", {
+        success: mode ? `nettoyage lancé (${mode.label.toLowerCase()})` : "nettoyage lancé",
+        failure: "lancer le nettoyage",
+    }, mode?.value);
     const resume = () => act("resume", { success: "nettoyage repris", failure: "reprendre le nettoyage" });
     const pause = () => act("pause", { success: "en pause", failure: "mettre en pause" });
     const stop = () => act("stop", { success: "arrêté", failure: "arrêter le robot" });
@@ -76,7 +88,27 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
         </Button>
     );
 
+    const modeChoice = modes.length > 1 && (
+        <Stack direction="row" spacing={1} role="radiogroup" aria-label="Mode de nettoyage" sx={{ flexWrap: "wrap", rowGap: 1, mb: 1.5 }}>
+            {modes.map((m) => (
+                <Chip
+                    key={m.value}
+                    role="radio"
+                    aria-checked={mode?.value === m.value}
+                    label={m.label}
+                    color={mode?.value === m.value ? "primary" : "default"}
+                    variant={mode?.value === m.value ? "filled" : "outlined"}
+                    disabled={busy}
+                    onClick={() => setChosenMode(m.value)}
+                    sx={{ height: 36 }}
+                />
+            ))}
+        </Stack>
+    );
+
     let buttons: React.ReactNode;
+    // The mode is chosen where "Nettoyer" is shown.
+    const startShown = activity !== "cleaning" && !state?.resumable;
     if (activity === "cleaning") {
         buttons = <>{button("Pause", <Pause />, pause)}{button("Arrêter", <Stop />, stop)}{button("Base", <EvStation />, dock)}</>;
     } else if (state?.resumable && !atBase) {
@@ -95,6 +127,12 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
     return (
         <>
         <DeviceCard
+            actions={state && (
+                <>
+                    {startShown && modeChoice}
+                    <Stack direction="row" spacing={1}>{buttons}</Stack>
+                </>
+            )}
             icon={<CleaningServices />}
             name={name}
             room={device.room}
@@ -109,8 +147,8 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
                 ],
                 settings: (
                     <>
-                        {state && (
-                            <SettingsSection title="Carte" description="Lue depuis le compte Xiaomi, où le robot l’envoie après chaque nettoyage.">
+                        {state && !running && (
+                            <SettingsSection title="Carte" description="Lue depuis le compte Xiaomi, où le robot l’envoie après chaque nettoyage. Pendant un nettoyage, elle s’affiche en direct sur la page des équipements.">
                                 <VacuumMap id={id} name={name} onSignIn={(then) => setAccount({ purpose: "login", then })} />
                             </SettingsSection>
                         )}
@@ -165,8 +203,8 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
                             <LinearProgress variant="determinate" value={battery} color={battery < 20 ? "warning" : "primary"} sx={{ height: 8, borderRadius: 4 }} aria-label="Niveau de batterie" />
                         </Box>
                     )}
+                    {running && <VacuumMap id={id} name={name} live onSignIn={(then) => setAccount({ purpose: "login", then })} />}
                     {state.errorLabel && <Alert severity={activity === "error" ? "error" : "warning"} sx={{ py: 0 }}>{state.errorLabel}</Alert>}
-                    <Stack direction="row" spacing={1}>{buttons}</Stack>
                 </Stack>
             )}
         </DeviceCard>

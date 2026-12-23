@@ -153,6 +153,25 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
 
     return (
         <DeviceCard
+            actions={info && (
+                powerful.active ? (
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                        <Box
+                            aria-live="polite"
+                            aria-label={`Mode Puissant, encore ${powerfulMinutes} minutes`}
+                            sx={{ flex: 1, minHeight: 48, whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 1, px: 1.5, borderRadius: "12px", bgcolor: "rgba(255,167,38,0.14)", color: "warning.main", fontWeight: 600 }}
+                        >
+                            <Bolt aria-hidden />
+                            {`Puissant · ${powerfulMinutes}\u00a0min`}
+                        </Box>
+                        <Button variant="outlined" color="warning" disabled={pending === "powerful"} onClick={stopPowerful} sx={{ minHeight: 48 }}>Arrêter</Button>
+                    </Stack>
+                ) : (
+                    <Button variant="outlined" startIcon={<Bolt />} disabled={pending === "powerful"} onClick={() => startPowerful(POWERFUL_DEFAULT)} sx={{ minHeight: 48 }}>
+                        {`Puissant ${POWERFUL_DEFAULT}\u00a0min`}
+                    </Button>
+                )
+            )}
             icon={<AcUnit />}
             name={name}
             room={device.room}
@@ -279,23 +298,6 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                                 </React.Fragment>
                             ))}
                         </Typography>
-                    )}
-                    {powerful.active ? (
-                        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                            <Box
-                                aria-live="polite"
-                                aria-label={`Mode Puissant, encore ${powerfulMinutes} minutes`}
-                                sx={{ flex: 1, minHeight: 48, whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 1, px: 1.5, borderRadius: "12px", bgcolor: "rgba(255,167,38,0.14)", color: "warning.main", fontWeight: 600 }}
-                            >
-                                <Bolt aria-hidden />
-                                {`Puissant · ${powerfulMinutes}\u00a0min`}
-                            </Box>
-                            <Button variant="outlined" color="warning" disabled={pending === "powerful"} onClick={stopPowerful} sx={{ minHeight: 48 }}>Arrêter</Button>
-                        </Stack>
-                    ) : (
-                        <Button variant="outlined" startIcon={<Bolt />} disabled={pending === "powerful"} onClick={() => startPowerful(POWERFUL_DEFAULT)} sx={{ minHeight: 48 }}>
-                            {`Puissant ${POWERFUL_DEFAULT}\u00a0min`}
-                        </Button>
                     )}
                 </Stack>
             )}

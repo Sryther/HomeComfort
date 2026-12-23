@@ -139,12 +139,17 @@ it uploaded to the Xiaomi cloud, Helix downloads and decodes it. Robots made by 
 `scene` (grid of cells: rooms, walls and furniture; path of the last cleaning; robot and base; names and areas
 of the rooms), which the app draws in 3D (isometric view) or from above, and a flat PNG image
 (`lib/xiaomi/vacuum/map/DreameMap.ts`, format as documented by vacuum-map-parser-dreame). Maps encrypted
-with a key Helix does not know answer 501. Roborock robots: the parsed map, as before.
+with a key Helix does not know answer 501. The encrypted JSON map of the X20 Max: its "walls" are the lines
+between the rooms, given to the rooms around them. `?live=true`, for the map shown on the card while the robot
+cleans (asked every 10 seconds by the app): the last map is given again until the robot uploads another one,
+for 20 seconds at most. Roborock robots: the parsed map, as before.
 
 - `GET /api/cleaning/roborocks/devices/:id/capabilities/state`: `activity`, `label`, `batteryLevel`,
   `fanSpeed`/`fanSpeeds`, `errorCode`/`errorLabel`, `resumable`…
 - `POST /api/cleaning/roborocks/devices/:id/capabilities/control` `{ action, data? }`: `start`, `pause`,
-  `resume`, `stop`, `dock`, `locate`, `fanSpeed` (with the speed in `data`). `app_start`, `app_pause`,
+  `resume`, `stop`, `dock`, `locate`, `fanSpeed` (with the speed in `data`). Robots that also mop (X20 Max):
+  `start` takes the cleaning mode in `data`, one of the `cleaningModes` of the state (vacuum, vacuum and mop,
+  mop, vacuum then mop); the robot keeps it (`cleaningMode`) for its next starts. `app_start`, `app_pause`,
   `app_stop` and `app_charge` are still accepted, so the existing schedules and scenes keep working.
 - `POST /api/cleaning/roborocks/devices/:id/command` `{ method, params }`: a raw miIO command, to explore a
   robot (`get_properties` with `[{"did":"x","siid":2,"piid":2}]` on a MIoT robot).

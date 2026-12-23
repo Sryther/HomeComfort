@@ -41,6 +41,30 @@ export default function LightCard({ device }: { device: HomeDevice }) {
 
     return (
         <DeviceCard
+            actions={state && (
+                <Box>
+                    <Typography variant="body2" id={`brightness-${id}`} sx={{ color: "text.secondary", mb: 0.5 }}>Luminosité</Typography>
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                        <Brightness4 sx={{ color: "text.secondary" }} aria-hidden />
+                        <Slider
+                            value={on ? shownBrightness : 0}
+                            min={0}
+                            max={100}
+                            valueLabelDisplay="auto"
+                            valueLabelFormat={(value) => `${value} %`}
+                            aria-labelledby={`brightness-${id}`}
+                            onChange={(_, value) => {
+                                const next = Math.max(1, value as number);
+                                setBrightness(next);
+                                if (!on) setData((current: any) => current && { ...current, on: true });
+                                sendBrightness(next);
+                            }}
+                            sx={{ "& .MuiSlider-thumb": { width: 24, height: 24 }, py: 2 }}
+                        />
+                        <Brightness7 sx={{ color: "text.secondary" }} aria-hidden />
+                    </Stack>
+                </Box>
+            )}
             icon={<Lightbulb />}
             name={name}
             room={device.room}
@@ -66,30 +90,6 @@ export default function LightCard({ device }: { device: HomeDevice }) {
                 ),
             }}
         >
-            {state && (
-                <Box>
-                    <Typography variant="body2" id={`brightness-${id}`} sx={{ color: "text.secondary", mb: 0.5 }}>Luminosité</Typography>
-                    <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                        <Brightness4 sx={{ color: "text.secondary" }} aria-hidden />
-                        <Slider
-                            value={on ? shownBrightness : 0}
-                            min={0}
-                            max={100}
-                            valueLabelDisplay="auto"
-                            valueLabelFormat={(value) => `${value} %`}
-                            aria-labelledby={`brightness-${id}`}
-                            onChange={(_, value) => {
-                                const next = Math.max(1, value as number);
-                                setBrightness(next);
-                                if (!on) setData((current: any) => current && { ...current, on: true });
-                                sendBrightness(next);
-                            }}
-                            sx={{ "& .MuiSlider-thumb": { width: 24, height: 24 }, py: 2 }}
-                        />
-                        <Brightness7 sx={{ color: "text.secondary" }} aria-hidden />
-                    </Stack>
-                </Box>
-            )}
         </DeviceCard>
     );
 }

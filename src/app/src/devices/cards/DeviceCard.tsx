@@ -59,8 +59,10 @@ export interface DeviceCardProps {
     reach: Reach;
     /** Main control, next to the name (e.g. an on/off switch). */
     headerAction?: React.ReactNode;
-    /** The controls of the card. */
+    /** What the card shows (state, readings, map…). */
     children?: React.ReactNode;
+    /** The buttons of the card: always at its bottom, whatever the height of the row. */
+    actions?: React.ReactNode;
     details: DeviceDetails;
 }
 
@@ -112,7 +114,7 @@ function DetailsSheet({ open, onClose, title, subtitle, children, actions }: {
  * state, written in plain words, then its main controls; the technical
  * information and the advanced settings are in its details.
  */
-export default function DeviceCard({ icon, name, room, status, reach, headerAction, children, details }: DeviceCardProps) {
+export default function DeviceCard({ icon, name, room, status, reach, headerAction, children, actions, details }: DeviceCardProps) {
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [editorOpen, setEditorOpen] = useState(false);
     const serverReachable = useServerReachable();
@@ -179,7 +181,15 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                             ? "L’équipement ne répond pas. Helix réessaie automatiquement ; vérifiez qu’il est branché et connecté."
                             : "Le serveur Helix ne répond pas : l’état de l’équipement s’affichera dès son retour."}
                     </Typography>
-                ) : children}
+                ) : (
+                    <>
+                        {children}
+                        {actions && (
+                            // Pushed down: the buttons of the cards of a row stay aligned at the bottom.
+                            <Box sx={{ mt: "auto", pt: children ? 1.5 : 0 }}>{actions}</Box>
+                        )}
+                    </>
+                )}
             </Box>
 
             <DetailsSheet
