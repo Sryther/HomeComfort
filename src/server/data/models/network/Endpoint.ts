@@ -43,34 +43,53 @@ export interface EndpointDocument extends Document {
  */
 const EndpointSchema = new Schema<EndpointDocument>({
     name: {
+        title: "Nom",
         type: String,
         required: true
     },
     ip4: {
+        title: "Adresse IPv4",
+        format: "ipv4",
+        description: "Adresse utilisée pour vérifier que l’équipement répond (ping).",
         type: String,
         validate: isIPv4,
         required: false
     },
     ip6: {
+        title: "Adresse IPv6",
+        format: "ipv6",
         type: String,
         validate: isIPv6,
         required: false
     },
     gateway4: {
+        title: "Passerelle / adresse de diffusion IPv4",
+        format: "ipv4",
+        description: "Destination du paquet Wake-on-LAN (par défaut : 255.255.255.255, diffusion sur le réseau local).",
         type: String,
         validate: isIPv4,
         required: false
     },
     gateway6: {
+        title: "Passerelle / adresse de diffusion IPv6",
+        description: "Destination du paquet Wake-on-LAN si aucune adresse IPv4 n’est renseignée.",
+        format: "ipv6",
         type: String,
         validate: isIPv6,
         required: false
     },
     port: {
+        title: "Port Wake-on-LAN",
+        min: 0,
+        max: 65535,
+        description: "Port UDP du paquet magique (par défaut : 7).",
         type: Number,
         required: false
     },
     mac: {
+        title: "Adresse MAC",
+        format: "mac",
+        example: "AA:BB:CC:DD:EE:FF",
         type: String,
         validate: isMACAddress,
         required: true

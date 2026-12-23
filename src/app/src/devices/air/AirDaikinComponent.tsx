@@ -37,6 +37,7 @@ import {
 import { FaLeaf } from "react-icons/fa";
 import { ImPower } from "react-icons/im";
 import AbstractDevice, {IAbstractDeviceProps, IAbstractDeviceState} from "../abstract-device/AbstractDevice";
+import {EditableResource} from "../../ui/resource-editor/ResourceEditorDialog";
 import {IoWaterOutline} from "react-icons/io5";
 import {WiHumidity} from "react-icons/wi";
 import {v4 as uuidv4} from "uuid";
@@ -87,13 +88,8 @@ class AirDaikinComponent extends AbstractDevice<IAirDaikinComponentProps, IAirDa
         }
     }
 
-    async updateDeviceInformation(data: any): Promise<any> {
-        try {
-            return await AirApiClient.getInstance().updateDaikin(this.props.id, data);
-        } catch (error: any) {
-            console.error(error);
-            return null;
-        }
+    getEditableResource(): EditableResource {
+        return { path: "air/daikin", id: this.props.id, name: this.props.name };
     }
 
     async refreshData() {

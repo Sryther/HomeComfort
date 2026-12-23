@@ -3,6 +3,7 @@ import { Box, Stack, Typography } from "@mui/material";
 import SceneApiClient from "../api-client/clients/SceneApiClient";
 import RoutineComponent from "./RoutineComponent";
 import EmptyState from "../ui/state/EmptyState";
+import {onResourceUpdated} from "../ui/resource-editor/resourceEvents";
 
 interface State {
     scenes: any;
@@ -11,7 +12,18 @@ interface State {
 export default class RoutinesContainer extends Component<{}, State> {
     state: State = { scenes: [] };
 
+    private stopListening?: () => void;
+
     async componentDidMount() {
+        this.stopListening = onResourceUpdated(() => { this.reload(); });
+        await this.reload();
+    }
+
+    componentWillUnmount() {
+        this.stopListening?.();
+    }
+
+    async reload() {
         const scenes = await SceneApiClient.getInstance().all();
         this.setState({ scenes });
     }

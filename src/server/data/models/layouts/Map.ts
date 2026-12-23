@@ -28,14 +28,17 @@ export interface MapDocument extends Document {
  */
 const MapSchema = new Schema<MapDocument>({
     name: {
+        title: "Nom",
         type: String,
         required: true
     },
     svg: {
+        title: "Plan (SVG)",
         type: String,
         required: true
     },
     floor: {
+        title: "Étage",
         type: Number,
         required: true
     }

@@ -3,6 +3,7 @@ import { Chip, Card, CardContent, Stack, Typography, Button, Dialog, DialogTitle
 import _ from "lodash";
 
 import SceneApiClient from "../api-client/clients/SceneApiClient";
+import {onResourceUpdated} from "../ui/resource-editor/resourceEvents";
 import ScheduleApiClient from "../api-client/clients/ScheduleApiClient";
 import Page from "../ui/page/Page";
 
@@ -24,8 +25,15 @@ export default class RoutinesPage extends Component<{}, State> {
         cronExpression: "0 20 * * *"
     };
 
+    private stopListening?: () => void;
+
     async componentDidMount() {
+        this.stopListening = onResourceUpdated(() => { this.reload(); });
         await this.reload();
+    }
+
+    componentWillUnmount() {
+        this.stopListening?.();
     }
 
     async reload() {

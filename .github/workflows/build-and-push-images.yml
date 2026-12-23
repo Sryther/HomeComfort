@@ -161,12 +161,45 @@ jobs:
         with:
           image: ${{ env.NAMESPACE }}/${{ matrix.image }}:${{ needs.meta.outputs.version }}
           output-file: sbom-${{ matrix.image }}-${{ needs.meta.outputs.version }}.spdx.json
+          # The next step uploads the SBOM as an artifact, and the attach-sbom
+          # job attaches it to the release: on a tag push, the action would
+          # otherwise attach it itself, which needs `contents: write` for this
+          # job and races with the other image of the matrix.
+          upload-artifact: false
+          upload-release-assets: false
 
       - name: Upload SBOM as artifact
         uses: actions/upload-artifact@v4
         with:
           name: sbom-${{ matrix.image }}-${{ needs.meta.outputs.version }}
           path: sbom-${{ matrix.image }}-${{ needs.meta.outputs.version }}.spdx.json
+
+  attach-sbom:
+    name: Attach SBOMs to the release
+    runs-on: ubuntu-latest
+    needs: sbom
+    permissions:
+      contents: write   # required to upload release assets
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+
+    steps:
+      - name: Download SBOMs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sbom-*
+          merge-multiple: true
+          path: sboms
+
+      - name: Attach SBOMs to the release of the tag
+        run: |
+          # A release is not always created for a tag, or not before this job runs.
+          if ! gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+            echo "::notice::No release for tag ${TAG}: the SBOMs are only available as workflow artifacts."
+            exit 0
+          fi
+          gh release upload "${TAG}" sboms/*.spdx.json --clobber --repo "${GITHUB_REPOSITORY}"
 
   security-scan:
     name: Security scan ${{ matrix.image }} with Trivy

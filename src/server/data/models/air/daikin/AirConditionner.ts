@@ -30,15 +30,20 @@ export interface DaikinAirConditionerDocument extends Document {
  */
 const DaikinAirConditionerSchema = new Schema<DaikinAirConditionerDocument>({
     name: {
+        title: "Nom",
         type: String,
         required: true
     },
     ip4: {
+        title: "Adresse IPv4",
+        format: "ipv4",
         type: String,
         validate: isIPv4,
         required: false
     },
     ip6: {
+        title: "Adresse IPv6",
+        format: "ipv6",
         type: String,
         validate: isIPv6,
         required: false

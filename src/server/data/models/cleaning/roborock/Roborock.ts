@@ -32,18 +32,24 @@ export interface RoborockDocument extends IXiaomiDevice, Document {
  */
 const RoborockSchema = new Schema<RoborockDocument>({
     name: {
+        title: "Nom",
         type: String,
         required: true
     },
     token: {
+        title: "Jeton miIO",
+        description: "Jeton de 32 caractères hexadécimaux du robot.",
         type: String,
         required: false
     },
     ip: {
+        title: "Adresse IP",
+        format: "ipv4",
         type: String,
         required: false
     },
     type: {
+        title: "Modèle",
         type: String,
         enum: Object.keys(Models),
         default: "default",

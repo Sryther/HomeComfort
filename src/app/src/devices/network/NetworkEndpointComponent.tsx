@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 import {MoreVert, PowerSettingsNew} from "@mui/icons-material";
 import AbstractDevice, {IAbstractDeviceProps, IAbstractDeviceState} from "../abstract-device/AbstractDevice";
+import {EditableResource} from "../../ui/resource-editor/ResourceEditorDialog";
 import {FaNetworkWired} from "react-icons/fa";
 import NetworkApiClient from "../../api-client/clients/NetworkApiClient";
 import {theme} from "../../theme";
@@ -34,13 +35,8 @@ class NetworkEndpointComponent extends AbstractDevice<INetworkEndpointComponentP
         }
     }
 
-    async updateDeviceInformation(data: any): Promise<any> {
-        try {
-            return await NetworkApiClient.getInstance().updateEndpoint(this.props.id, data);
-        } catch (error: any) {
-            console.error(error);
-            return null;
-        }
+    getEditableResource(): EditableResource {
+        return { path: "network/endpoints", id: this.props.id, name: this.props.name };
     }
 
     async refreshData() {

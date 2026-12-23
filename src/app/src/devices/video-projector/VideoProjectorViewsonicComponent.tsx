@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 import {MoreVert, PowerSettingsNew} from "@mui/icons-material";
 import AbstractDevice, {IAbstractDeviceProps, IAbstractDeviceState} from "../abstract-device/AbstractDevice";
+import {EditableResource} from "../../ui/resource-editor/ResourceEditorDialog";
 import {FcVideoProjector} from "react-icons/fc";
 import VideoProjectorApiClient from "../../api-client/clients/VideoProjectorApiClient";
 import {theme} from "../../theme";
@@ -34,13 +35,8 @@ class VideoProjectorViewsonicComponent extends AbstractDevice<IVideoProjectorVie
         }
     }
 
-    async updateDeviceInformation(data: any): Promise<any> {
-        try {
-            return await VideoProjectorApiClient.getInstance().updateViewsonic(this.props.id, data);
-        } catch (error: any) {
-            console.error(error);
-            return null;
-        }
+    getEditableResource(): EditableResource {
+        return { path: "video-projector/viewsonic", id: this.props.id, name: this.props.name };
     }
 
     async refreshData() {

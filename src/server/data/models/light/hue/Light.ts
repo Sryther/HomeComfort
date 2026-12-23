@@ -34,22 +34,31 @@ export interface LightDocument extends Document {
  */
 const LightSchema = new Schema<LightDocument>({
     idHue: {
+        title: "Identifiant Hue",
+        readOnly: true,
         type: String,
         required: true
     },
     name: {
+        title: "Nom",
         type: String,
         required: true
     },
     state: {
+        title: "État",
+        readOnly: true,
         type: Object,
         required: false
     },
     bridge: {
+        title: "Pont",
+        readOnly: true,
         type: Schema.Types.ObjectId,
         required: true
     },
     productname: {
+        title: "Produit",
+        readOnly: true,
         type: String,
         required: false
     }

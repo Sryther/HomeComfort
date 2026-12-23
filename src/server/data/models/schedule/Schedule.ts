@@ -30,6 +30,8 @@ export interface ScheduleDocument extends Document {
  */
 const ScheduleSchema = new Schema<ScheduleDocument>({
     cronExpression: {
+        title: "Expression CRON",
+        example: "0 7 * * 1-5",
         type: String,
         validate: CronValidator.isValidCron,
         required: true

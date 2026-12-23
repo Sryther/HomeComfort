@@ -28,10 +28,14 @@ export interface ViewSonicDocument extends Document {
  */
 const ViewSonicModel = new Schema<ViewSonicDocument>({
     name: {
+        title: "Nom",
         type: String,
         required: true
     },
     serialPortPath: {
+        title: "Port série",
+        example: "/dev/ttyUSB0",
+        description: "Chemin du port série sur l'hôte du serveur.",
         type: String,
         required: true
     }

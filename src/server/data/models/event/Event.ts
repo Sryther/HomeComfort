@@ -16,7 +16,7 @@ import {DaikinAirConditionerDocument} from "../air/daikin/AirConditionner";
  */
 export interface EventDocument extends Document {
     deviceType?: string,
-    deviceId: string,
+    deviceId?: string,
     route: string,
     httpVerb: string,
     args: any,
@@ -34,7 +34,7 @@ export interface EventDocument extends Document {
  *
  * @property {string} deviceId
  * - The unique identifier of the device associated with the event.
- * - Required.
+ * - Optional, defaults to an empty string (requests that target no device).
  *
  * @property {string} route
  * - The route or endpoint related to the event.
@@ -60,7 +60,9 @@ const EventSchema = new Schema<EventDocument>({
     },
     deviceId: {
         type: String,
-        required: true
+        // Empty for requests that target no device (creations, discoveries…).
+        required: false,
+        default: ""
     },
     route: {
         type: String,

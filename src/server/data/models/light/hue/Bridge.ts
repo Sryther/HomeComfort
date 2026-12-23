@@ -34,19 +34,25 @@ export interface BridgeDocument extends Document {
  */
 const BridgeSchema = new Schema<BridgeDocument>({
     name: {
+        title: "Nom",
         type: String,
         required: false
     },
     ip: {
+        title: "Adresse IP",
+        format: "ipv4",
         type: String,
         validate: isIPv4,
         required: true
     },
     user: {
+        title: "Utilisateur",
+        description: "Identifiant obtenu lors de l'appairage avec le pont.",
         type: String,
         required: false
     },
     clientKey: {
+        title: "Clé client",
         type: String,
         required: false
     }
