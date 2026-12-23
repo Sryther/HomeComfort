@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { Alert, Box, Button, Chip, LinearProgress, Stack, Tooltip, Typography } from "@mui/material";
-import { CleaningServices, EvStation, Key, NotificationsActive, Pause, PlayArrow, Stop } from "@mui/icons-material";
+import { Alert, Box, Button, Chip, LinearProgress, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from "@mui/material";
+import { ArrowRightAlt, CleaningServices, Cyclone, EvStation, Key, NotificationsActive, Pause, PlayArrow, Stop, WaterDrop } from "@mui/icons-material";
 
 import { HomeDevice } from "../../home/homeDevices";
 import DeviceCard, { SettingsSection } from "./DeviceCard";
@@ -31,6 +31,25 @@ interface VacuumState {
     errorLabel?: string;
     cleanedArea?: number;
     cleaningTime?: number;
+}
+
+/**
+ * Icon of a cleaning mode, from its name: a cyclone to vacuum, a drop to mop,
+ * both to do both, with an arrow when one comes after the other.
+ */
+function ModeIcon({ label }: { label: string }) {
+    const text = label.toLowerCase();
+    const vacuum = text.includes("aspir");
+    const mop = text.includes("lav");
+    const then = text.includes("puis");
+    return (
+        <>
+            {vacuum && <Cyclone aria-hidden />}
+            {then && <ArrowRightAlt aria-hidden sx={{ fontSize: "16px !important", opacity: 0.7 }} />}
+            {mop && <WaterDrop aria-hidden />}
+            {!vacuum && !mop && <Box component="span" sx={{ fontSize: 13 }}>{label}</Box>}
+        </>
+    );
 }
 
 /** Labels for a robot that only gives `cleaning`/`charging` (server older than the activities). */
@@ -100,22 +119,30 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
         </Tooltip>
     );
 
+    // The modes in icons (vacuum: a cyclone, mop: a drop); the name in the tooltip.
     const modeChoice = modes.length > 1 && (
-        <Stack direction="row" spacing={1} role="radiogroup" aria-label="Mode de nettoyage" sx={{ flexWrap: "wrap", rowGap: 1, mb: 1.5 }}>
+        <ToggleButtonGroup
+            exclusive
+            fullWidth
+            value={mode?.value ?? null}
+            onChange={(_e, value) => { if (value !== null) setChosenMode(value); }}
+            aria-label="Mode de nettoyage"
+            disabled={busy}
+            color="primary"
+            sx={{ mb: 1.5 }}
+        >
             {modes.map((m) => (
-                <Chip
-                    key={m.value}
-                    role="radio"
-                    aria-checked={mode?.value === m.value}
-                    label={m.label}
-                    color={mode?.value === m.value ? "primary" : "default"}
-                    variant={mode?.value === m.value ? "filled" : "outlined"}
-                    disabled={busy}
-                    onClick={() => setChosenMode(m.value)}
-                    sx={{ height: 36 }}
-                />
+                <Tooltip key={m.value} title={m.label}>
+                    <ToggleButton value={m.value} aria-label={m.label} sx={{
+                        minHeight: 44, px: 0.5, gap: 0.25, "& svg": { fontSize: 22 },
+                        // The chosen mode, clearly (the start button stays the brightest).
+                        "&.Mui-selected, &.Mui-selected:hover": { bgcolor: "rgba(56,189,248,0.18)", color: "primary.main" },
+                    }}>
+                        <ModeIcon label={m.label} />
+                    </ToggleButton>
+                </Tooltip>
             ))}
-        </Stack>
+        </ToggleButtonGroup>
     );
 
     let buttons: React.ReactNode;
