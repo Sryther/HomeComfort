@@ -80,7 +80,7 @@ export default class RoutinesPage extends Component<{}, State> {
                                             Programmes associés : {linked.length}
                                         </Typography>
 
-                                        <Stack direction="row" spacing={1} flexWrap="wrap">
+                                        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
                                             {linked.map((s: any) => (
                                                 <Chip key={s._id} size="small" label={s.cronExpression} variant="outlined" />
                                             ))}

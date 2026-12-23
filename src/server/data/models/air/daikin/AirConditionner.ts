@@ -1,4 +1,4 @@
-import * as isIp from 'is-ip';
+import { isIPv4, isIPv6 } from 'node:net';
 import { Document, Schema, model } from 'mongoose';
 
 /**
@@ -35,12 +35,12 @@ const DaikinAirConditionerSchema = new Schema<DaikinAirConditionerDocument>({
     },
     ip4: {
         type: String,
-        validate: isIp.v4,
+        validate: isIPv4,
         required: false
     },
     ip6: {
         type: String,
-        validate: isIp.v6,
+        validate: isIPv6,
         required: false
     }
 });

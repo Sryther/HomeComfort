@@ -1,4 +1,4 @@
-import * as isIp from 'is-ip';
+import { isIPv4, isIPv6 } from 'node:net';
 import { isMACAddress } from 'is-mac-address';
 import {Document, model, Schema} from 'mongoose';
 
@@ -48,22 +48,22 @@ const EndpointSchema = new Schema<EndpointDocument>({
     },
     ip4: {
         type: String,
-        validate: isIp.v4,
+        validate: isIPv4,
         required: false
     },
     ip6: {
         type: String,
-        validate: isIp.v6,
+        validate: isIPv6,
         required: false
     },
     gateway4: {
         type: String,
-        validate: isIp.v4,
+        validate: isIPv4,
         required: false
     },
     gateway6: {
         type: String,
-        validate: isIp.v6,
+        validate: isIPv6,
         required: false
     },
     port: {

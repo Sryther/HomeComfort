@@ -22,7 +22,7 @@ const getState = async (req: Request, res: Response, next: NextFunction) => {
 const getSpecificState = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const roborock = await Roborock.findById(req.params.id);
-        const params = req.params.data;
+        const params = req.params.data as string;
 
         if (roborock) {
             const device = await miio.device({ address: roborock.ip, token: roborock.token });

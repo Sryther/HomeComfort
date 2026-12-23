@@ -8,7 +8,7 @@ const addPropertiesToRequestInterceptor = async (req: HelixRequest, res: Respons
     try {
         let deviceId;
         if (!_.isNil(req.params.id)) {
-            deviceId = req.params.id;
+            deviceId = req.params.id as string;
         } else {
             const matcherDeviceId = req.originalUrl.match("[0-9a-fA-F]{24}");
             if (matcherDeviceId !== null && matcherDeviceId.length > 0) {

@@ -4,7 +4,7 @@ import { Types } from "mongoose";
 export default function (paramsToVerify: string[], req: Request, res: Response, next: NextFunction) {
     for (const param of paramsToVerify) {
         try {
-            new Types.ObjectId(req.params[param]);
+            new Types.ObjectId(req.params[param] as string);
         } catch (error) {
             return res.status(400).send(`${param} is not an ObjectId`);
         }

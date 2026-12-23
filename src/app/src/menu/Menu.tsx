@@ -1,6 +1,6 @@
 import React, { Component } from "react";
 import BurgerMenu from "react-burger-menu";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import "./Menu.css";
 import logo from "../logo.png";
 

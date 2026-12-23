@@ -12,7 +12,7 @@ export default function EmptyState(props: {
             <CardContent>
                 <Stack spacing={1}>
                     <Typography variant="subtitle1">{props.title}</Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{ color: "text.secondary" }}>
                         {props.description}
                     </Typography>
                     {props.actionLabel && props.onAction && (

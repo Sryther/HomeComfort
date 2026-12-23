@@ -154,7 +154,7 @@ class SceneComponent extends AbstractDevice<ISceneComponentProps, ISceneComponen
                 />
                 <CardContent sx={{ flex: '1 0 auto', width: '100%' }}>
                     {this.renderError()}
-                    <Typography variant="subtitle1" color="text.secondary" component="div">
+                    <Typography variant="subtitle1" component="div" sx={{ color: "text.secondary" }}>
                         <List dense={true}>
                             {listActions}
                         </List>

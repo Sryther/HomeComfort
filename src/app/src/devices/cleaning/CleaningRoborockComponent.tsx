@@ -203,7 +203,7 @@ class CleaningRoborockComponent extends AbstractDevice<ICleaningRoborockComponen
                     avatar={<GiVacuumCleaner />}
                     title={this.props.name}
                     subheader={ !_.isNil(this.state) ?
-                        <Typography variant="subtitle1" color="text.secondary" component="div" sx={{ display: 'flex' }}>
+                        <Typography variant="subtitle1" component="div" sx={{ color: 'text.secondary', display: 'flex' }}>
                             {batteryLevelElem}%
                             <Box sx={{ display: 'flex', m: 0.5, marginLeft: "auto" }}>
                                 {endpointState}

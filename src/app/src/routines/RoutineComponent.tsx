@@ -61,7 +61,7 @@ export default class RoutineComponent extends Component<Props, State> {
             <>
                 <Card sx={{ m: 0.5 }}>
                     <CardContent>
-                        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
+                        <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                             <Stack spacing={0.5}>
                                 <Typography variant="subtitle1">{scene.name}</Typography>
                                 <Typography variant="caption" sx={{ opacity: 0.7 }}>

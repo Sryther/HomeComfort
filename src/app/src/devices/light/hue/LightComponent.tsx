@@ -149,7 +149,7 @@ class LightComponent extends AbstractDevice<LightComponentProps, LightComponentS
 
         if (!_.isNil(this.state) && !_.isNil(this.state.lightState)) {
             stateCommands = (
-                <Stack spacing={2} margin={2} direction="row" sx={{ mb: 1, width: '100%' }} alignItems="center">
+                <Stack spacing={2} direction="row" sx={{ m: 2, mb: 1, width: '100%', alignItems: 'center' }}>
                     <BareTable>
                         <TableBody>
                             <BareTableRow>

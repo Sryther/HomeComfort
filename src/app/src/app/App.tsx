@@ -2,7 +2,7 @@ import './App.css';
 import {Container} from "@mui/material";
 import Menu from "../menu/Menu";
 import React, {Component} from "react";
-import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
+import { HashRouter, Routes, Route, Navigate } from "react-router";
 
 import DevicesPage from "../pages/DevicesPage";
 import Toasts from "../toasts/Toasts";

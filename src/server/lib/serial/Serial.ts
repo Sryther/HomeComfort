@@ -1,8 +1,5 @@
-import SerialPort from "serialport";
+import { SerialPort, ReadlineParser } from "serialport";
 import _ = require("lodash");
-import Readline = SerialPort.parsers.Readline;
-
-const parser = new Readline({ delimiter: '\r\n' });
 
 const write = async (pathToPort: string, baudRate: number, value: any, encoding?: BufferEncoding): Promise<any> => {
     if (_.isNil(encoding)) {
@@ -12,9 +9,8 @@ const write = async (pathToPort: string, baudRate: number, value: any, encoding?
     return new Promise((resolve, reject) => {
         try {
             const port = new SerialPort(
-                pathToPort,
-                {baudRate: baudRate, stopBits: 1, dataBits: 8, parity: "none"},
-                async (error) => {
+                {path: pathToPort, baudRate: baudRate, stopBits: 1, dataBits: 8, parity: "none"},
+                async (error: Error | null | undefined) => {
                     if (error) {
                         console.error(`Error opening SerialPort ${pathToPort}.`, error);
                         return reject(error.message);
@@ -24,7 +20,7 @@ const write = async (pathToPort: string, baudRate: number, value: any, encoding?
 
             port.on("open", async () => {
                 console.log(`Writing on SerialPort ${pathToPort} data ${value}.`);
-                port.write(Buffer.from(value, encoding), async (error) => {
+                port.write(Buffer.from(value, encoding), async (error: Error | null | undefined) => {
                     await close(port);
 
                     if (error) {
@@ -59,9 +55,8 @@ const read = async (pathToPort: string, baudRate: number, value: any, encoding?:
             }, 15000);
 
             const port = new SerialPort(
-                pathToPort,
-                {baudRate: baudRate, stopBits: 1, dataBits: 8, parity: "none"},
-                (error) => {
+                {path: pathToPort, baudRate: baudRate, stopBits: 1, dataBits: 8, parity: "none"},
+                (error: Error | null | undefined) => {
                     if (error) {
                         console.error(`Error opening SerialPort ${pathToPort}.`, error);
 
@@ -72,10 +67,10 @@ const read = async (pathToPort: string, baudRate: number, value: any, encoding?:
             );
 
             port.on("open", async () => {
-                port.pipe(parser);
+                const parser = port.pipe(new ReadlineParser({ delimiter: '\r\n' }));
 
                 console.log(`Reading on SerialPort ${pathToPort} data ${value}.`);
-                port.write(Buffer.from(value, encoding), async (error) => {
+                port.write(Buffer.from(value, encoding), async (error: Error | null | undefined) => {
                     if (error) {
                         console.error(`Error when writing to SerialPort ${pathToPort}.`, error);
 
@@ -92,7 +87,7 @@ const read = async (pathToPort: string, baudRate: number, value: any, encoding?:
                         return resolve(data);
                     });
 
-                    parser.once('error', async (error) => {
+                    parser.once('error', async (error: Error) => {
                         console.error(`Error parsing response from SerialPort ${pathToPort}.`, error);
 
                         handleTimeoutTermination(timeout);
@@ -116,7 +111,7 @@ const read = async (pathToPort: string, baudRate: number, value: any, encoding?:
 
 const close = async (port: SerialPort) => {
     return new Promise((resolve, reject) => {
-        port.close(error => {
+        port.close((error: Error | null) => {
             if (error) {
                 console.error(`Error when closing port.`, error);
                 return reject(error.message);

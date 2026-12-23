@@ -1,7 +1,6 @@
 import express, { Router } from 'express';
 import redoc from 'redoc-express';
-import ExpressSwaggerGenerator from 'express-swagger-generator';
-import * as bodyParser from 'body-parser';
+import swaggerUi from 'swagger-ui-express';
 import morgan from 'morgan';
 import cors from 'cors';
 import getPackageVersion from '@jsbits/get-package-version'
@@ -19,17 +18,22 @@ import VideoProjectorApi from './video-projector';
 import schedulesAndScenesInterceptor from "../lib/api/middlewares/schedules-and-scenes";
 import addPropertiesToRequestInterceptor from "../lib/api/middlewares/add-properties-to-request";
 import saveEventsInterceptor from "../lib/api/middlewares/save-events";
+import { buildOpenApiDocument } from "../lib/api/openapi";
 
 const App = express();
 const router = Router();
-const expressSwagger = ExpressSwaggerGenerator(App);
 
 // Middlewares.
 App.use(cors());
-App.use(bodyParser.json());
 App.use(morgan('tiny'));
 App.use(express.json({ limit: "10mb" }));
 App.use(express.urlencoded({ extended: true }));
+// Express 5 leaves `req.body` undefined when there is no body to parse: keep the
+// Express 4 behaviour (empty object) the handlers and interceptors rely on.
+App.use((req, _res, next) => {
+    if (req.body === undefined) req.body = {};
+    next();
+});
 App.use(addPropertiesToRequestInterceptor);
 App.use(saveEventsInterceptor);
 App.use(schedulesAndScenesInterceptor);
@@ -59,32 +63,41 @@ App.use((req, res, next) => {
     next();
 });
 
-// Documentation
-let docOptions = {
-    swaggerDefinition: {
-        info: {
-            description: 'Helix server',
-            title: 'Helix',
-            version: getPackageVersion(),
-        },
-        host: 'localhost:3000',
-        basePath: '/',
-        produces: [
-            "application/json",
-            "application/xml"
-        ],
-        schemes: ['http', 'https']
-    },
-    basedir: __dirname, // app absolute path
-    files: ['./routes/**/*.js'] //Path to the API handle folder
+// Documentation (OpenAPI 3, generated from the registered routes).
+const apiDescription = `Helix server API.
+
+Every action route (\`POST\`/\`PUT\`/\`DELETE\`) also accepts these optional body fields:
+
+- \`cronExpression\` (+ \`description\`): instead of running the action now, schedule it
+  (a *Schedule* is created and returned);
+- \`sceneId\` (+ \`order\`, \`description\`): instead of running the action now, add it
+  to the given *Scene* (the updated scene is returned).`;
+
+let openApiDocument: Record<string, any> | undefined;
+const getOpenApiDocument = () => {
+    // Built on first use, once every route has been registered.
+    openApiDocument ??= buildOpenApiDocument(App, {
+        title: 'Helix',
+        version: getPackageVersion(),
+        description: apiDescription,
+    });
+    return openApiDocument;
 };
 
-expressSwagger(docOptions);
+App.get('/api-docs.json', (_req, res) => {
+    res.json(getOpenApiDocument());
+});
+
+App.use(
+    '/api-docs',
+    swaggerUi.serve,
+    swaggerUi.setup(undefined, { swaggerOptions: { url: '/api-docs.json' } })
+);
 
 App.get(
     '/docs',
     redoc({
-        title: 'API Docs',
+        title: 'Helix API Docs',
         specUrl: '/api-docs.json'
     })
 );
