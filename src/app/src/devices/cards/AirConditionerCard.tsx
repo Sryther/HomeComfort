@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { Box, Button, IconButton, Stack, Switch, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
-import { AcUnit, Add, Air, Autorenew, LocalFireDepartment, Opacity, Remove } from "@mui/icons-material";
+import { toast } from "react-toastify";
+import { Box, Button, Chip, IconButton, Stack, Switch, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { AcUnit, Add, Air, Autorenew, Bolt, LocalFireDepartment, Opacity, Remove } from "@mui/icons-material";
 
 import { HomeDevice } from "../../home/homeDevices";
 import DeviceCard, { SettingsSection } from "./DeviceCard";
@@ -16,15 +17,28 @@ const MODES: Array<{ value: string; label: string; icon: React.ReactElement }> =
     { value: "DEHUMDID", label: "Déshumidification", icon: <Opacity /> },
 ];
 
-/** Special modes; a combination is written "A/B" by the air conditioner. */
+/**
+ * Lasting special modes; a combination is written "A/B" by the air
+ * conditioner. "Puissant" is apart: it runs for a limited time (see below).
+ */
 const SPECIAL_MODES: Array<{ value: string; label: string; description: string }> = [
     { value: "", label: "Aucun", description: "Fonctionnement normal." },
     { value: "ECONO", label: "Éco", description: "Consomme moins, chauffe ou refroidit plus doucement." },
-    { value: "POWERFUL", label: "Puissant", description: "Atteint la température plus vite, pendant 20 minutes." },
     { value: "STREAMER", label: "Purification", description: "Purifie l’air." },
-    { value: "ECONO/STREAMER", label: "Éco + purification", description: "" },
-    { value: "POWERFUL/STREAMER", label: "Puissant + purification", description: "" },
+    { value: "ECONO/STREAMER", label: "Éco + purification", description: "Consomme moins et purifie l’air." },
 ];
+
+/** Durations offered for "Puissant", in minutes. */
+const POWERFUL_DURATIONS = [10, 20, 30, 60];
+const POWERFUL_DEFAULT = 20;
+
+/** The special modes, without "Puissant" ("POWERFUL/STREAMER" → "STREAMER"). */
+const lastingSpecialModes = (specialMode?: string): string =>
+    String(specialMode ?? "").split("/").filter((mode) => mode && mode !== "POWERFUL").join("/");
+
+/** Minutes left until an ISO date, rounded up. */
+const minutesLeft = (until: string | undefined, now: number): number =>
+    until ? Math.max(0, Math.ceil((new Date(until).getTime() - now) / 60000)) : 0;
 
 /** Range accepted by the air conditioner. */
 const MIN_TEMPERATURE = 10;
@@ -36,6 +50,20 @@ export const modeLabel = (mode?: string): string =>
 const specialModeLabel = (specialMode?: string): string =>
     SPECIAL_MODES.find((m) => m.value === (specialMode ?? ""))?.label ?? specialMode ?? "";
 
+const isReading = (value: unknown): boolean => value !== null && value !== undefined && value !== "" && value !== "-" && !Number.isNaN(Number(value));
+
+/** Clock for the countdown, ticking every 15 seconds. */
+function useNow(active: boolean): number {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        if (!active) return;
+        setNow(Date.now());
+        const timer = setInterval(() => setNow(Date.now()), 15000);
+        return () => clearInterval(timer);
+    }, [active]);
+    return now;
+}
+
 export default function AirConditionerCard({ device }: { device: HomeDevice }) {
     const { id, name, data } = device;
     const { data: info, setData, reach, refresh } = usePolling(() => airApi.information(id));
@@ -43,6 +71,12 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
     const control = info?.acControl ?? {};
     const sensor = info?.acSensor ?? {};
     const power: boolean = control.power === true;
+    const powerful: { active?: boolean; until?: string; method?: string } = info?.powerful ?? {};
+    const now = useNow(!!powerful.active);
+    const powerfulMinutes = minutesLeft(powerful.until, now);
+    const [powerfulDuration, setPowerfulDuration] = useState(POWERFUL_DEFAULT);
+    const lasting = lastingSpecialModes(control.specialMode);
+    const ledOn: boolean | undefined = typeof info?.commonBasic?.led === "boolean" ? info.commonBasic.led : undefined;
 
     // Target temperature shown at once on +/-, sent once the user stops pressing.
     const [target, setTarget] = useState<number | null>(null);
@@ -75,23 +109,46 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
     });
 
     const setSpecialMode = (specialMode: string) => run("special", async () => {
-        // Turn off the current special modes, then turn on the chosen ones.
-        for (const current of String(control.specialMode ?? "").split("/").filter(Boolean)) {
+        // Turn off the current special modes ("Puissant" apart), then turn on the chosen ones.
+        for (const current of lasting.split("/").filter(Boolean)) {
+            if (specialMode.split("/").includes(current)) continue;
             await airApi.setValues(id, { specialMode: current, specialModeActive: false });
         }
         for (const next of specialMode.split("/").filter(Boolean)) {
+            if (lasting.split("/").includes(next)) continue;
             await airApi.setValues(id, { specialMode: next, specialModeActive: true });
         }
     }, { success: `mode spécial : ${specialModeLabel(specialMode).toLowerCase()}`, failure: "changer le mode spécial" });
 
+    const startPowerful = (minutes: number) => run("powerful", async () => {
+        const status = await airApi.powerful(id, true, minutes);
+        setData((current: any) => current && { ...current, powerful: status, acControl: { ...current.acControl, power: true } });
+        if (status?.method === "boost") {
+            toast.info(`${name} : ce climatiseur ne propose pas le mode Puissant, Helix met la ventilation au maximum et pousse la consigne de 3 °C pendant ${minutes} min.`);
+        } else {
+            toast.success(`${name} : mode Puissant pendant ${minutes} min.`);
+        }
+    }, { failure: "lancer le mode Puissant" });
+
+    const stopPowerful = () => run("powerful", async () => {
+        await airApi.powerful(id, false);
+        setData((current: any) => current && { ...current, powerful: { active: false } });
+    }, { success: "mode Puissant arrêté", failure: "arrêter le mode Puissant" });
+
+    const setLed = (on: boolean) => run("leds", async () => {
+        await airApi.setLeds(id, on);
+        setData((current: any) => current && { ...current, commonBasic: { ...current.commonBasic, led: on } });
+    }, { success: on ? "voyant du module Wi-Fi allumé" : "voyant du module Wi-Fi éteint", failure: on ? "allumer le voyant du module Wi-Fi" : "éteindre le voyant du module Wi-Fi" });
+
     const statusText = !info ? "Chargement…" : power
-        ? [`Allumée`, modeLabel(control.mode), control.specialMode ? specialModeLabel(control.specialMode) : ""].filter(Boolean).join(" · ")
+        ? [`Allumée`, modeLabel(control.mode), powerful.active ? "Puissant" : "", lasting ? specialModeLabel(lasting) : ""].filter(Boolean).join(" · ")
         : "Éteinte";
 
     const sensors = [
-        sensor.indoorTemperature !== undefined ? `Intérieur ${formatNumber(sensor.indoorTemperature)} °C` : null,
-        sensor.outdoorTemperature !== undefined ? `Extérieur ${formatNumber(sensor.outdoorTemperature)} °C` : null,
-        sensor.indoorHumidity !== undefined && sensor.indoorHumidity !== "-" ? `Humidité ${sensor.indoorHumidity} %` : null,
+        // The unit gives "-" (or nothing) for a sensor it does not have.
+        isReading(sensor.indoorTemperature) ? `Intérieur ${formatNumber(Number(sensor.indoorTemperature))} °C` : null,
+        isReading(sensor.outdoorTemperature) ? `Extérieur ${formatNumber(Number(sensor.outdoorTemperature))} °C` : null,
+        isReading(sensor.indoorHumidity) ? `Humidité ${formatNumber(Number(sensor.indoorHumidity))} %` : null,
     ].filter(Boolean).join(" · ");
 
     return (
@@ -126,11 +183,39 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                                 {MODES.map((mode) => <ToggleButton key={mode.value} value={mode.value}>{mode.icon}{mode.label}</ToggleButton>)}
                             </ToggleButtonGroup>
                         </SettingsSection>
-                        <SettingsSection title="Mode spécial" description={SPECIAL_MODES.find((m) => m.value === (control.specialMode ?? ""))?.description}>
+                        <SettingsSection
+                            title="Puissant"
+                            description="Chauffe ou refroidit au maximum pendant la durée choisie, puis le climatiseur reprend son réglage habituel. Le climatiseur est allumé s’il était éteint."
+                        >
+                            <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1, alignItems: "center" }}>
+                                {POWERFUL_DURATIONS.map((minutes) => (
+                                    <Chip
+                                        key={minutes}
+                                        label={`${minutes} min`}
+                                        color={powerfulDuration === minutes ? "primary" : "default"}
+                                        variant={powerfulDuration === minutes ? "filled" : "outlined"}
+                                        onClick={() => setPowerfulDuration(minutes)}
+                                        sx={{ height: 40, fontSize: 15 }}
+                                    />
+                                ))}
+                            </Stack>
+                            <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+                                <Button variant="contained" startIcon={<Bolt />} disabled={pending === "powerful"} onClick={() => startPowerful(powerfulDuration)} sx={{ minHeight: 44 }}>
+                                    {powerful.active ? `Relancer pour ${powerfulDuration} min` : `Lancer pour ${powerfulDuration} min`}
+                                </Button>
+                                {powerful.active && <Button variant="outlined" disabled={pending === "powerful"} onClick={stopPowerful} sx={{ minHeight: 44 }}>Arrêter</Button>}
+                            </Stack>
+                            {powerful.active && powerful.method === "boost" && (
+                                <Typography variant="body2" sx={{ color: "text.secondary", mt: 1 }}>
+                                    Ce climatiseur ne propose pas le mode Puissant : Helix a mis la ventilation au maximum et poussé la consigne de 3 °C, et remettra les réglages précédents à la fin.
+                                </Typography>
+                            )}
+                        </SettingsSection>
+                        <SettingsSection title="Mode spécial" description={SPECIAL_MODES.find((m) => m.value === lasting)?.description}>
                             <ToggleButtonGroup
                                 color="primary"
                                 exclusive
-                                value={control.specialMode ?? ""}
+                                value={lasting}
                                 onChange={(_, mode) => mode !== null && setSpecialMode(mode)}
                                 disabled={pending === "special"}
                                 sx={{ flexWrap: "wrap", gap: 1, "& .MuiToggleButton-root": { border: 1, borderColor: "divider", borderRadius: "12px !important", px: 1.5, minHeight: 48 } }}
@@ -138,11 +223,21 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                                 {SPECIAL_MODES.map((mode) => <ToggleButton key={mode.value} value={mode.value}>{mode.label}</ToggleButton>)}
                             </ToggleButtonGroup>
                         </SettingsSection>
-                        <SettingsSection title="Voyants lumineux" description="Les voyants de l’appareil, à éteindre la nuit par exemple.">
-                            <Stack direction="row" spacing={1}>
-                                <Button variant="outlined" disabled={pending === "leds"} onClick={() => run("leds", () => airApi.setLeds(id, true), { success: "voyants allumés", failure: "allumer les voyants" })}>Allumer</Button>
-                                <Button variant="outlined" disabled={pending === "leds"} onClick={() => run("leds", () => airApi.setLeds(id, false), { success: "voyants éteints", failure: "éteindre les voyants" })}>Éteindre</Button>
-                            </Stack>
+                        <SettingsSection
+                            title="Voyant du module Wi-Fi"
+                            description="Le voyant du module Wi-Fi qui relie le climatiseur au réseau. Le voyant de fonctionnement du climatiseur lui-même ne peut pas être piloté par le réseau : il se règle avec la télécommande."
+                        >
+                            {ledOn === undefined ? (
+                                <Stack direction="row" spacing={1}>
+                                    <Button variant="outlined" disabled={pending === "leds"} onClick={() => setLed(true)}>Allumer</Button>
+                                    <Button variant="outlined" disabled={pending === "leds"} onClick={() => setLed(false)}>Éteindre</Button>
+                                </Stack>
+                            ) : (
+                                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                                    <Switch checked={ledOn} disabled={pending === "leds"} onChange={(_, on) => setLed(on)} slotProps={{ input: { "aria-label": "Voyant du module Wi-Fi" } }} />
+                                    <Typography variant="body2">{ledOn ? "Allumé" : "Éteint"}</Typography>
+                                </Stack>
+                            )}
                         </SettingsSection>
                     </>
                 ),
@@ -175,6 +270,23 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                         </IconButton>
                     </Stack>
                     {sensors && <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center" }}>{sensors}</Typography>}
+                    {powerful.active ? (
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                            <Box
+                                aria-live="polite"
+                                aria-label={`Mode Puissant, encore ${powerfulMinutes} minutes`}
+                                sx={{ flex: 1, minHeight: 48, whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 1, px: 1.5, borderRadius: "12px", bgcolor: "rgba(255,167,38,0.14)", color: "warning.main", fontWeight: 600 }}
+                            >
+                                <Bolt aria-hidden />
+                                {`Puissant · ${powerfulMinutes}\u00a0min`}
+                            </Box>
+                            <Button variant="outlined" color="warning" disabled={pending === "powerful"} onClick={stopPowerful} sx={{ minHeight: 48 }}>Arrêter</Button>
+                        </Stack>
+                    ) : (
+                        <Button variant="outlined" startIcon={<Bolt />} disabled={pending === "powerful"} onClick={() => startPowerful(POWERFUL_DEFAULT)} sx={{ minHeight: 48 }}>
+                            {`Puissant ${POWERFUL_DEFAULT}\u00a0min`}
+                        </Button>
+                    )}
                 </Stack>
             )}
         </DeviceCard>
