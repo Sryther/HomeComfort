@@ -45,39 +45,50 @@ export interface ActionDocument extends Document<string> {
  */
 export const ActionSchema = new Schema<ActionDocument>({
     deviceType: {
+        title: "Type d'équipement",
         type: String,
         required: false,
         default: ""
     },
     deviceId: {
+        title: "Identifiant de l'équipement",
         type: String,
         required: true
     },
     description: {
+        title: "Description",
         type: String,
         required: false,
         default: ""
     },
     route: {
+        title: "Route",
+        example: "/api/network/endpoints/<id>/wake",
         type: String,
         required: true
     },
     httpVerb: {
+        title: "Méthode HTTP",
+        description: "GET, POST, PUT ou DELETE.",
         type: String,
         required: false,
         default: "POST"
     },
     args: {
+        title: "Arguments",
+        description: "Corps de la requête (ou paramètres pour GET), au format JSON.",
         type: Object,
         required: false,
         default: {}
     },
     order: {
+        title: "Ordre d'exécution",
         type: Number,
         required: false,
         default: 0
     },
     _id: {
+        readOnly: true,
         type: String,
         default: () => randomUUID(),
         required: false

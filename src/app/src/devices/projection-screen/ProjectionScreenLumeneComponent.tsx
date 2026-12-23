@@ -8,6 +8,7 @@ import {
 } from "@mui/material";
 import {ArrowCircleDown, ArrowCircleUp, MoreVert} from "@mui/icons-material";
 import AbstractDevice, {IAbstractDeviceProps, IAbstractDeviceState} from "../abstract-device/AbstractDevice";
+import {EditableResource} from "../../ui/resource-editor/ResourceEditorDialog";
 import {GoScreenFull} from "react-icons/go";
 import _ from "lodash";
 import ProjectionScreenApiClient from "../../api-client/clients/ProjectionScreenApiClient";
@@ -35,13 +36,8 @@ class ProjectionScreenLumeneComponent extends AbstractDevice<IProjectionScreenLu
         }
     }
 
-    async updateDeviceInformation(data: any): Promise<any> {
-        try {
-            return await ProjectionScreenApiClient.getInstance().updateLumene(this.props.id, data);
-        } catch (error: any) {
-            console.error(error);
-            return null;
-        }
+    getEditableResource(): EditableResource {
+        return { path: "projection-screen/lumene", id: this.props.id, name: this.props.name };
     }
 
     async refreshData() {

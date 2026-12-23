@@ -1,5 +1,6 @@
 import * as express from "express";
 import Bridge from "../../../data/models/light/hue/Bridge";
+import Light from "../../../data/models/light/hue/Light";
 import * as Actions from "./actions";
 import CRUDRouting from "../../../lib/api/CRUDRouting";
 import { describe, describeRouter } from "../../../lib/api/openapi";
@@ -19,8 +20,13 @@ bridgeRouter.get('/:id/configuration', describe(Actions.getBridgeConfiguration, 
 }));
 
 const lightRouter = describeRouter(express.Router({mergeParams: true}), { tag: "Lights - Hue lights" });
+const lightHandlers = new CRUDRouting.CRUDRouter<typeof Light>(Light).handlers();
+lightRouter.get("/schema", lightHandlers.schema);
 lightRouter.get("/", describe(Actions.getLights, { summary: "List the lights of a bridge" }));
 lightRouter.get("/:id", describe(Actions.getLight, { summary: "Get a light" }));
+lightRouter.put("/:id", lightHandlers.update);
+lightRouter.get("/:id/history", lightHandlers.history);
+lightRouter.post("/:id/history/:versionId/restore", lightHandlers.restore);
 lightRouter.get("/:id/state", describe(Actions.getLightState, { summary: "Read the state of a light" }));
 lightRouter.post("/:id/state", describe(Actions.setLightState, {
     summary: "Change the state of a light (power, brightness, color)",

@@ -20,6 +20,7 @@ import {
 import {Battery20, Battery30, Battery50, Battery60, Battery80, Battery90, BatteryFull} from "@mui/icons-material";
 import {BatteryCharging20, BatteryCharging30, BatteryCharging50, BatteryCharging60, BatteryCharging80, BatteryCharging90, BatteryChargingFull} from "@mui/icons-material";
 import AbstractDevice, {IAbstractDeviceProps, IAbstractDeviceState} from "../abstract-device/AbstractDevice";
+import {EditableResource} from "../../ui/resource-editor/ResourceEditorDialog";
 import {GiVacuumCleaner} from "react-icons/gi";
 import CleanApiClient from "../../api-client/clients/CleanApiClient";
 import {theme} from "../../theme";
@@ -73,13 +74,8 @@ class CleaningRoborockComponent extends AbstractDevice<ICleaningRoborockComponen
         }
     }
 
-    async updateDeviceInformation(data: any): Promise<any> {
-        try {
-            return await CleanApiClient.getInstance().updateRoborock(this.props.id, data);
-        } catch (error: any) {
-            console.error(error);
-            return null;
-        }
+    getEditableResource(): EditableResource {
+        return { path: "cleaning/roborocks/devices", id: this.props.id, name: this.props.name };
     }
 
     async refreshData() {

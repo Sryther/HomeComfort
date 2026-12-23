@@ -33,10 +33,13 @@ export interface SceneDocument extends Document {
  */
 const SceneSchema = new Schema<SceneDocument>({
     name: {
+        title: "Nom",
         type: String,
         required: true
     },
     actions: {
+        title: "Actions",
+        description: "Appels exécutés lorsque la scène est lancée.",
         type: [ActionSchema],
         default: [],
         required: true

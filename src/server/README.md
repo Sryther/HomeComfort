@@ -33,3 +33,21 @@ To describe a route (summary, request body, query parameters…), wrap its handl
 with `describe()` from `lib/api/openapi.ts`; use `describeRouter()` to choose the
 section a router's routes are listed under. CRUD routes created with
 `CRUDRouting.createRouter()` get their schemas from the Mongoose model.
+
+### Resource edition and history
+
+Each resource router created with `CRUDRouting.createRouter()` (and the Hue
+lights router) also serves:
+
+- `GET /<resource>/schema`: the JSON schema of the resource, built from its
+  Mongoose model. The app generates its edition forms from it: fields, types,
+  required fields, and the `title`, `description`, `format` (`ipv4`, `ipv6`,
+  `mac`…), `example`, `min`/`max` and `readOnly` options of the model's paths;
+- `GET /<resource>/:id/history`: the last 3 configurations replaced by an
+  update or a restoration, most recent first (`ConfigurationVersion` model);
+- `POST /<resource>/:id/history/:versionId/restore`: restores one of them; the
+  configuration it replaces is added to the history.
+
+`PUT /<resource>/:id` returns the updated resource and `400` when it does not
+pass the model's validation; a `null` value removes an optional field. Paths
+marked `readOnly` cannot be changed through these routes.

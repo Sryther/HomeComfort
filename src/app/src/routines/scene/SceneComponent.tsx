@@ -17,6 +17,7 @@ import {
 import "./Scene.css";
 import {PlaylistPlay, MoreVert, PlayArrow} from "@mui/icons-material";
 import AbstractDevice, {IAbstractDeviceState, IAbstractDeviceProps} from "../../devices/abstract-device/AbstractDevice";
+import {EditableResource} from "../../ui/resource-editor/ResourceEditorDialog";
 import SceneApiClient from "../../api-client/clients/SceneApiClient";
 import ApiClient from "../../api-client";
 
@@ -86,13 +87,8 @@ class SceneComponent extends AbstractDevice<ISceneComponentProps, ISceneComponen
         }
     }
 
-    async updateDeviceInformation(data: any) {
-        try {
-            return await SceneApiClient.getInstance().update(this.props.id, data);
-        } catch (error: any) {
-            console.error(error);
-            return null;
-        }
+    getEditableResource(): EditableResource {
+        return { path: "scene", id: this.props.id, name: this.props.name };
     }
 
     async run() {

@@ -2,6 +2,7 @@ import React, {Component} from "react";
 import HueApiClient from "../../../api-client/clients/HueApiClient";
 import {Stack} from "@mui/material";
 import LightComponent from "./LightComponent";
+import {onResourceUpdated} from "../../../ui/resource-editor/resourceEvents";
 
 interface IDevicesProps {
     id: string,
@@ -16,7 +17,18 @@ class BridgeComponent extends Component<IDevicesProps, IDevicesState> {
         hueLights: []
     }
 
+    private stopListening?: () => void;
+
     async componentDidMount() {
+        this.stopListening = onResourceUpdated(() => { this.load(); });
+        await this.load();
+    }
+
+    componentWillUnmount() {
+        this.stopListening?.();
+    }
+
+    async load() {
         try {
             const { data } = await HueApiClient.getInstance().allLights(this.props.id);
             this.setState({

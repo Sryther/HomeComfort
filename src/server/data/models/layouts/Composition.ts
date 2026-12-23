@@ -27,10 +27,12 @@ export interface CompositionDocument extends Document {
  */
 const CompositionSchema = new Schema<CompositionDocument>({
     name: {
+        title: "Nom",
         type: String,
         required: true
     },
     maps: {
+        title: "Plans",
         type: [Types.ObjectId],
         required: true
     }

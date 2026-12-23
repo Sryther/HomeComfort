@@ -2,6 +2,7 @@ import {Stack} from "@mui/material";
 import {Component} from "react";
 
 import './AbstractContainer.css';
+import {onResourceUpdated} from "../resource-editor/resourceEvents";
 
 interface IAbstractContainerProps {}
 interface IAbstractContainerState {
@@ -21,7 +22,19 @@ abstract class AbstractContainer<IProps extends IAbstractContainerProps, IState 
     abstract getData(): Promise<any>;
     abstract getName(): string;
 
+    private stopListening?: () => void;
+
     async componentDidMount() {
+        // Reload when a resource is changed (e.g. renamed in the editor).
+        this.stopListening = onResourceUpdated(() => { this.load(); });
+        await this.load();
+    }
+
+    componentWillUnmount() {
+        this.stopListening?.();
+    }
+
+    async load() {
         try {
             const { data } = await this.getData();
             if (!data || data.length === 0) {

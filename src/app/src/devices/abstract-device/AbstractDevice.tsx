@@ -8,22 +8,20 @@ import {
     Divider, ListItemIcon,
     ListItemText,
     Menu,
-    MenuItem,
-    Modal,
-    TextField
+    MenuItem
 } from "@mui/material";
 import * as uuid from "uuid";
 import _ from "lodash";
 import {Edit} from "@mui/icons-material";
 
 import './AbstractDevice.css';
+import ResourceEditorDialog, {EditableResource} from "../../ui/resource-editor/ResourceEditorDialog";
 
 export interface IAbstractDeviceState {
     isMenuOpen: boolean,
     isLoading: boolean,
     isDeviceInformationModalOpen: boolean,
     isBackdropOpen: boolean,
-    deviceInformation: string,
     isRefreshDataRunning: boolean,
     hasRisenAnError: boolean
 }
@@ -42,7 +40,6 @@ abstract class AbstractDevice<IProps extends IAbstractDeviceProps, IState extend
         isLoading: false,
         isDeviceInformationModalOpen: false,
         isBackdropOpen: false,
-        deviceInformation: "",
         isRefreshDataRunning: false,
         hasRaisenAnError: false
     };
@@ -127,10 +124,7 @@ abstract class AbstractDevice<IProps extends IAbstractDeviceProps, IState extend
 
     async openDeviceInformationModal(): Promise<void> {
         this.closeMenu();
-        this.openBackdrop();
-        await this.prepareDeviceInformationModal();
         this.setState({ isDeviceInformationModalOpen: true });
-        this.closeBackdrop();
     }
 
     handleDeviceInformationCloseModal(): void {
@@ -167,8 +161,8 @@ abstract class AbstractDevice<IProps extends IAbstractDeviceProps, IState extend
                 }}
             >
                 {items}
-                {items.length > 0 ? <Divider key={`divideEdition-${uuid.v4()}`} /> : null}
-                {this.updateDeviceInformationItem}
+                {items.length > 0 && this.getEditableResource() ? <Divider key={`divideEdition-${uuid.v4()}`} /> : null}
+                {this.getEditableResource() ? this.updateDeviceInformationItem : null}
             </Menu>
         );
     }
@@ -184,76 +178,34 @@ abstract class AbstractDevice<IProps extends IAbstractDeviceProps, IState extend
         )
     }
 
-    renderInformationModal(): React.JSX.Element {
-        let deviceInformationNewValue: any = this.state.deviceInformation;
-        const handleTextInputChange = (event: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>): void => {
-            try {
-                deviceInformationNewValue = JSON.parse(event.target.value);
-            } catch (error: any) {
-                deviceInformationNewValue = JSON.parse(this.state.deviceInformation);
-            }
-        };
+    /**
+     * Edition form of the resource, generated from its schema, with the history of
+     * its previous configurations.
+     */
+    renderInformationModal(): React.JSX.Element | null {
+        const resource = this.getEditableResource();
+        if (!resource || !this.state.isDeviceInformationModalOpen) {
+            return null;
+        }
 
         return (
-            <Modal
+            <ResourceEditorDialog
                 open={this.state.isDeviceInformationModalOpen}
+                resource={resource}
+                title={this.props.itemDefinitionName || "Editer l'équipement"}
                 onClose={this.handleDeviceInformationCloseModal.bind(this)}
-            >
-                <Box sx={{
-                    position: 'absolute' as 'absolute',
-                    top: '50%',
-                    left: '50%',
-                    transform: 'translate(-50%, -50%)',
-                    width: { xs: '92vw', sm: 600 },
-                    maxWidth: '100%',
-                    maxHeight: '90vh',
-                    overflowY: 'auto',
-                    bgcolor: 'background.paper',
-                    boxShadow: 24,
-                    borderRadius: '5px',
-                    p: { xs: 2, sm: 4 },
-                }}>
-                    <TextField
-                        sx={{"width": "100%"}}
-                        id={uuid.v4()}
-                        label="Configuration"
-                        multiline
-                        rows={14}
-                        onChange={handleTextInputChange}
-                        defaultValue={this.state.deviceInformation}
-                    />
-                    <Button onClick={async () => {
-                        await this.updateDeviceInformation.bind(this)(deviceInformationNewValue);
-                        await this.refreshData.bind(this);
-                        this.handleDeviceInformationCloseModal.bind(this)();
-                    }}>
-                        Sauver
-                    </Button>
-                    <Button color="secondary" onClick={this.handleDeviceInformationCloseModal.bind(this)}>
-                        Fermer
-                    </Button>
-                </Box>
-            </Modal>
+                onSaved={() => { this.internalRefreshData().catch(console.error); }}
+            />
         );
     }
 
     abstract getDeviceInformation(): Promise<any>;
-    abstract updateDeviceInformation(data: any): Promise<any>;
 
-    async prepareDeviceInformationModal(): Promise<void> {
-        let deviceInfo = await this.getDeviceInformation();
-
-        if (_.isNil(deviceInfo)) {
-            deviceInfo = { data: "Error while retrieving device data." };
-        }
-
-        delete deviceInfo.data.__v;
-        delete deviceInfo.data._id;
-
-        let textValue = JSON.stringify(deviceInfo.data, null, 2);
-
-        this.setState({ deviceInformation: textValue });
-    }
+    /**
+     * The resource edited by "Editer…" in the menu (its collection path under
+     * `/api` and its id), or `null` when it cannot be edited.
+     */
+    abstract getEditableResource(): EditableResource | null;
 }
 
 export default AbstractDevice;

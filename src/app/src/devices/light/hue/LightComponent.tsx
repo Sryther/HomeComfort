@@ -15,6 +15,7 @@ import {
     Tooltip
 } from "@mui/material";
 import AbstractDevice, {IAbstractDeviceProps, IAbstractDeviceState} from "../../abstract-device/AbstractDevice";
+import {EditableResource} from "../../../ui/resource-editor/ResourceEditorDialog";
 import _ from "lodash";
 import {ColorLens, Light, LightMode, MoreVert, Nightlight} from "@mui/icons-material";
 import {theme} from "../../../theme";
@@ -73,8 +74,8 @@ class LightComponent extends AbstractDevice<LightComponentProps, LightComponentS
         }
     }
 
-    async updateDeviceInformation(data: any): Promise<any> {
-        return Promise.resolve(undefined);
+    getEditableResource(): EditableResource {
+        return { path: `light/hue/bridge/${this.props.idBridge}/light`, id: this.props.id, name: this.props.name };
     }
 
     async setLightIntensity(event: Event, newValue: number | number[]) {
