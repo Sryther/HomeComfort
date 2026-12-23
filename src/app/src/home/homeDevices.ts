@@ -27,6 +27,24 @@ export interface Room {
 
 export const NO_ROOM_LABEL = "Sans pièce";
 
+/**
+ * The order chosen for the home page (kept by the server, the same on every
+ * screen): what is not listed comes after, in the default order.
+ */
+export interface HomeOrder {
+    /** Room names; "" for the devices without a room. */
+    rooms: string[];
+    /** Keys of the devices (see deviceKey). */
+    devices: string[];
+}
+
+export const EMPTY_ORDER: HomeOrder = { rooms: [], devices: [] };
+
+/** Key of a device in the order: its type and id. */
+export const deviceKey = (device: Pick<HomeDevice, "kind" | "id">) => `${device.kind}:${device.id}`;
+
+const roomKey = (name: string) => name.trim().toLocaleLowerCase("fr");
+
 /** Order of the device types inside a room. */
 const KIND_ORDER: DeviceKind[] = ["air", "light", "projector", "screen", "computer", "vacuum"];
 
@@ -72,35 +90,57 @@ async function loadDevices(): Promise<{ devices: HomeDevice[]; failures: number 
     return { devices: [...lists.flat(), ...lights.flat()], failures };
 }
 
-/** Groups the devices by room, rooms sorted by name, "Sans pièce" last. */
-export function groupByRoom(devices: HomeDevice[]): Room[] {
+/**
+ * Groups the devices by room, in the order chosen; then the other rooms by
+ * name, "Sans pièce" last. In a room: the devices in the order chosen, then
+ * the others by type and name.
+ */
+export function groupByRoom(devices: HomeDevice[], order: HomeOrder = EMPTY_ORDER): Room[] {
     const rooms = new Map<string, HomeDevice[]>();
     for (const device of devices) {
-        const key = device.room.toLocaleLowerCase("fr");
+        const key = roomKey(device.room);
         if (!rooms.has(key)) rooms.set(key, []);
         rooms.get(key)!.push(device);
     }
-    const byKind = (a: HomeDevice, b: HomeDevice) =>
-        KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name, "fr");
+    const rank = <T,>(list: T[]) => {
+        const ranks = new Map(list.map((item, i) => [item, i] as const));
+        return (item: T) => ranks.get(item) ?? Number.MAX_SAFE_INTEGER;
+    };
+    const deviceRank = rank(order.devices);
+    const roomRank = rank(order.rooms.map(roomKey));
+    const byDevice = (a: HomeDevice, b: HomeDevice) =>
+        deviceRank(deviceKey(a)) - deviceRank(deviceKey(b))
+        || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name, "fr");
+    const byName = (a: string, b: string) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b, "fr", { sensitivity: "base" }));
 
     return [...rooms.values()]
-        .map((list) => ({ name: list[0].room, label: list[0].room || NO_ROOM_LABEL, devices: list.sort(byKind) }))
-        .sort((a, b) => (a.name === "" ? 1 : b.name === "" ? -1 : a.name.localeCompare(b.name, "fr", { sensitivity: "base" })));
+        .map((list) => ({ name: list[0].room, label: list[0].room || NO_ROOM_LABEL, devices: list.sort(byDevice) }))
+        .sort((a, b) => roomRank(roomKey(a.name)) - roomRank(roomKey(b.name)) || byName(a.name, b.name));
+}
+
+/** Saves the order of the home page (empty lists: back to the default order). */
+export async function saveHomeOrder(order: HomeOrder): Promise<HomeOrder> {
+    const saved = (await ApiClient.getInstance().put("/rooms/order", order)).data;
+    return { rooms: asArray(saved?.rooms), devices: asArray(saved?.devices) };
 }
 
 /** The devices and routines of the home, reloaded when one of them is changed. */
 export function useHomeData() {
     const [devices, setDevices] = useState<HomeDevice[]>([]);
     const [scenes, setScenes] = useState<any[]>([]);
+    const [order, setOrder] = useState<HomeOrder>(EMPTY_ORDER);
     const [loading, setLoading] = useState(true);
     const [failures, setFailures] = useState(0);
 
     const load = useCallback(async () => {
-        const [result, sceneList] = await Promise.all([
+        const [result, sceneList, savedOrder] = await Promise.all([
             loadDevices(),
             ApiClient.getInstance().get("/scene").then((r) => asArray(r.data)).catch(() => null),
+            // Without it, the default order.
+            ApiClient.getInstance().get("/rooms/order").then((r) => ({ rooms: asArray(r.data?.rooms), devices: asArray(r.data?.devices) })).catch(() => null),
         ]);
         setDevices(result.devices);
+        if (savedOrder) setOrder(savedOrder);
         setScenes(sceneList ?? []);
         setFailures(result.failures + (sceneList === null ? 1 : 0));
         setLoading(false);
@@ -111,5 +151,5 @@ export function useHomeData() {
         return onResourceUpdated(() => { load(); });
     }, [load]);
 
-    return { devices, scenes, loading, failures, reload: load };
+    return { devices, scenes, order, setOrder, loading, failures, reload: load };
 }
