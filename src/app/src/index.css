@@ -30,3 +30,10 @@ code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
 }
+
+/* Tablets and larger screens are read from further away: slightly larger text. */
+@media (min-width: 600px) {
+  html {
+    font-size: 17px;
+  }
+}

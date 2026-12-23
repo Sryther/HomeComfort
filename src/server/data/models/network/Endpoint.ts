@@ -1,6 +1,7 @@
 import { isIPv4, isIPv6 } from 'node:net';
 import { isMACAddress } from 'is-mac-address';
 import {Document, model, Schema} from 'mongoose';
+import { roomField } from "../room";
 
 /**
  * Represents a network endpoint document with IPv4, IPv6 addresses, gateways, and other related properties.
@@ -17,6 +18,7 @@ import {Document, model, Schema} from 'mongoose';
  */
 export interface EndpointDocument extends Document {
     name: string,
+    room?: string,
     ip4?: string,
     ip6?: string,
     gateway4?: string,
@@ -47,6 +49,7 @@ const EndpointSchema = new Schema<EndpointDocument>({
         type: String,
         required: true
     },
+    room: roomField,
     ip4: {
         title: "Adresse IPv4",
         format: "ipv4",

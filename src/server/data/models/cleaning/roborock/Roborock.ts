@@ -2,6 +2,7 @@ import {Document, model, Schema} from 'mongoose';
 
 import Models from '../../../../lib/xiaomi/models';
 import IXiaomiDevice from '../../IXiaomiDevice';
+import { roomField } from "../../room";
 
 /**
  * Interface representing a Roborock document structure.
@@ -16,6 +17,7 @@ import IXiaomiDevice from '../../IXiaomiDevice';
  */
 export interface RoborockDocument extends IXiaomiDevice, Document {
     name: string,
+    room?: string,
     type: string
 }
 
@@ -36,6 +38,7 @@ const RoborockSchema = new Schema<RoborockDocument>({
         type: String,
         required: true
     },
+    room: roomField,
     token: {
         title: "Jeton miIO",
         description: "Jeton de 32 caractères hexadécimaux du robot.",

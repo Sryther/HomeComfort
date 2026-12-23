@@ -1,4 +1,5 @@
 import { Document, model, Schema } from 'mongoose';
+import { roomField } from "../../room";
 
 /**
  * LumeneDocument is an interface that extends the base Document interface.
@@ -13,6 +14,7 @@ import { Document, model, Schema } from 'mongoose';
  */
 export interface LumeneDocument extends Document {
     name: string,
+    room?: string,
     serialPortPath: string
 }
 
@@ -30,6 +32,7 @@ const LumeneSchema = new Schema<LumeneDocument>({
         type: String,
         required: true
     },
+    room: roomField,
     serialPortPath: {
         title: "Port série",
         example: "/dev/ttyUSB0",

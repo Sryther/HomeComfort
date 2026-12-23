@@ -12,8 +12,7 @@ router.post("/:id", describe(async (req: Request, res: Response, next: NextFunct
     try {
         const scene = await Scene.findById(sceneId);
         if (scene) {
-            await CRONManager.runScene(scene);
-            return res.sendStatus(200);
+            return res.status(200).send(await CRONManager.runScene(scene));
         }
         return res.sendStatus(404);
     } catch (error: any) {
@@ -22,7 +21,13 @@ router.post("/:id", describe(async (req: Request, res: Response, next: NextFunct
     }
 }, {
     summary: "Run every action of the scene",
-    responses: { "200": { description: "Scene run" }, "404": { description: "Scene not found" } },
+    responses: {
+        "200": {
+            description: "Scene run: number of actions, actions done, and the description of the actions that failed",
+            schema: { type: "object", properties: { total: { type: "integer" }, done: { type: "integer" }, failed: { type: "array", items: { type: "string" } } } },
+        },
+        "404": { description: "Scene not found" },
+    },
 }));
 
 router.delete("/:id/action/:actionId", describe(async (req: Request, res: Response, next: NextFunction) => {

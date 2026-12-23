@@ -22,6 +22,8 @@ import EventApiClient from "../api-client/clients/EventApiClient";
 import Page from "../ui/page/Page";
 import EmptyState from "../ui/state/EmptyState";
 import EventArguments from "../ui/events/EventArguments";
+import { HomeDevice, useHomeData } from "../home/homeDevices";
+import { describeAction, Scene } from "../automation/actions";
 
 interface State {
     events: any[];
@@ -49,7 +51,13 @@ const VERB_COLORS: Record<string, "success" | "info" | "warning" | "error" | "de
     DELETE: "error",
 };
 
-export default class HistoryPage extends Component<{}, State> {
+/** The history needs the devices and routines to name them. */
+export default function HistoryPage() {
+    const { devices, scenes } = useHomeData();
+    return <History devices={devices} scenes={scenes} />;
+}
+
+class History extends Component<{ devices: HomeDevice[]; scenes: Scene[] }, State> {
     state: State = { events: [], loading: true, isClearOpen: false, clearing: false };
 
     async componentDidMount() {
@@ -83,6 +91,7 @@ export default class HistoryPage extends Component<{}, State> {
     renderEvent(e: any) {
         const verb = String(e.httpVerb || "").toUpperCase();
         const date = moment(e.date);
+        const sentence = describeAction({ route: String(e.route ?? ""), httpVerb: verb, deviceId: e.deviceId ?? "", args: e.args }, this.props.devices, this.props.scenes);
 
         return (
             <Card key={e._id} sx={{ m: 0.5, flexBasis: "auto", minHeight: 0 }}>
@@ -95,10 +104,13 @@ export default class HistoryPage extends Component<{}, State> {
                             </Typography>
                             <Typography variant="caption" sx={{ color: "text.secondary" }}>{fromNow(e.date)}</Typography>
                         </Stack>
-                        <Typography variant="body2" sx={{ fontFamily: "monospace", wordBreak: "break-all", opacity: 0.85 }}>
+                        {sentence !== `${verb} ${e.route}` && (
+                            <Typography variant="subtitle1" sx={{ overflowWrap: "anywhere" }}>{sentence}</Typography>
+                        )}
+                        <Typography variant="body2" sx={{ fontFamily: "monospace", wordBreak: "break-all", opacity: 0.85, fontSize: 13 }}>
                             {e.route}
                         </Typography>
-                        {(e.deviceType || e.deviceId) && (
+                        {sentence === `${verb} ${e.route}` && (e.deviceType || e.deviceId) && (
                             <Typography variant="caption" sx={{ color: "text.secondary" }}>
                                 Équipement : {[e.deviceType, e.deviceId].filter(Boolean).join(" · ")}
                             </Typography>

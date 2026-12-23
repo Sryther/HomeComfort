@@ -1,5 +1,6 @@
 import { isIPv4, isIPv6 } from 'node:net';
 import { Document, Schema, model } from 'mongoose';
+import { roomField } from "../../room";
 
 /**
  * Interface representing a Daikin Air Conditioner document.
@@ -14,6 +15,7 @@ import { Document, Schema, model } from 'mongoose';
  */
 export interface DaikinAirConditionerDocument extends Document {
     name: string,
+    room?: string,
     ip4?: string,
     ip6?: string
 }
@@ -34,6 +36,7 @@ const DaikinAirConditionerSchema = new Schema<DaikinAirConditionerDocument>({
         type: String,
         required: true
     },
+    room: roomField,
     ip4: {
         title: "Adresse IPv4",
         format: "ipv4",

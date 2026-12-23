@@ -1,0 +1,207 @@
+import { HomeDevice, NO_ROOM_LABEL } from "../home/homeDevices";
+import { modeLabel } from "../devices/cards/AirConditionerCard";
+import { formatNumber } from "../devices/cards/format";
+
+/** An action, as stored in a schedule or a routine: an API call. */
+export interface Action {
+    deviceType?: string;
+    deviceId: string;
+    description?: string;
+    route: string;
+    httpVerb?: string;
+    args?: Record<string, any>;
+    order?: number;
+    _id?: string;
+}
+
+export interface Scene {
+    _id: string;
+    name: string;
+    actions?: Action[];
+}
+
+/** A value asked for an action (a temperature, a brightness). */
+export interface ActionParameter {
+    label: string;
+    unit: string;
+    min: number;
+    max: number;
+    step: number;
+    initial: number;
+}
+
+/** An action that can be picked in the schedule wizard. */
+export interface ActionChoice {
+    key: string;
+    /** List heading: "Routines" or the room. */
+    group: string;
+    label: string;
+    parameter?: ActionParameter;
+    build: (value?: number) => Action;
+}
+
+const post = (deviceType: string, deviceId: string, route: string, args: Record<string, any> = {}, description = ""): Action =>
+    ({ deviceType, deviceId, route, httpVerb: "POST", args, description });
+
+/** The actions offered for a device, by type. */
+function deviceChoices(device: HomeDevice): Array<Omit<ActionChoice, "group">> {
+    const { id, name } = device;
+    const key = (suffix: string) => `${device.kind}:${id}:${suffix}`;
+    switch (device.kind) {
+        case "air": {
+            const route = `/api/air/daikin/${id}/set-values`;
+            return [
+                { key: key("on"), label: `Allumer ${name}`, build: () => post("DaikinAirConditioner", id, route, { power: true }, `Allumer ${name}`) },
+                { key: key("off"), label: `Éteindre ${name}`, build: () => post("DaikinAirConditioner", id, route, { power: false }, `Éteindre ${name}`) },
+                {
+                    key: key("temperature"),
+                    label: `Allumer ${name} à une température`,
+                    parameter: { label: "Température", unit: "°C", min: 10, max: 32, step: 0.5, initial: 21 },
+                    build: (value = 21) => post("DaikinAirConditioner", id, route, { power: true, targetTemperature: value }, `Allumer ${name} à ${formatNumber(value)} °C`),
+                },
+            ];
+        }
+        case "light": {
+            const route = `/api/light/hue/bridge/${device.bridgeId}/light/${id}/state`;
+            return [
+                { key: key("on"), label: `Allumer ${name}`, build: () => post("HueLight", id, route, { power: "on" }, `Allumer ${name}`) },
+                { key: key("off"), label: `Éteindre ${name}`, build: () => post("HueLight", id, route, { power: "off" }, `Éteindre ${name}`) },
+                {
+                    key: key("brightness"),
+                    label: `Allumer ${name} à une luminosité`,
+                    parameter: { label: "Luminosité", unit: "%", min: 1, max: 100, step: 1, initial: 50 },
+                    build: (value = 50) => post("HueLight", id, route, { power: "on", brightness: value }, `Allumer ${name} à ${value} %`),
+                },
+            ];
+        }
+        case "computer":
+            return [{ key: key("wake"), label: `Allumer ${name}`, build: () => post("NetworkEndpoint", id, `/api/network/endpoints/${id}/wake`, {}, `Allumer ${name}`) }];
+        case "screen":
+            return [
+                { key: key("down"), label: `Descendre ${name}`, build: () => post("ProjectionScreenLumene", id, `/api/projection-screen/lumene/${id}/down`, {}, `Descendre ${name}`) },
+                { key: key("up"), label: `Monter ${name}`, build: () => post("ProjectionScreenLumene", id, `/api/projection-screen/lumene/${id}/up`, {}, `Monter ${name}`) },
+            ];
+        case "projector":
+            return [
+                { key: key("on"), label: `Allumer ${name}`, build: () => post("VideoProjectorViewsonic", id, `/api/video-projector/viewsonic/${id}/power-on`, {}, `Allumer ${name}`) },
+                { key: key("off"), label: `Éteindre ${name}`, build: () => post("VideoProjectorViewsonic", id, `/api/video-projector/viewsonic/${id}/power-off`, {}, `Éteindre ${name}`) },
+            ];
+        case "vacuum": {
+            const route = `/api/cleaning/roborocks/devices/${id}/capabilities/control`;
+            return [
+                { key: key("start"), label: `Lancer le nettoyage avec ${name}`, build: () => post("Roborock", id, route, { action: "app_start" }, `Lancer le nettoyage avec ${name}`) },
+                { key: key("dock"), label: `Renvoyer ${name} à sa base`, build: () => post("Roborock", id, route, { action: "app_charge" }, `Renvoyer ${name} à sa base`) },
+            ];
+        }
+    }
+}
+
+export const sceneRoute = (sceneId: string) => `/api/scene/${sceneId}`;
+
+export const runSceneAction = (scene: Scene): Action =>
+    post("scene", scene._id, sceneRoute(scene._id), {}, `Lancer la routine « ${scene.name} »`);
+
+/** Every action offered in the wizard: the routines first, then the devices by room. */
+export function actionChoices(devices: HomeDevice[], scenes: Scene[]): ActionChoice[] {
+    const routines: ActionChoice[] = [...scenes]
+        .sort((a, b) => a.name.localeCompare(b.name, "fr"))
+        .map((scene) => ({ key: `scene:${scene._id}`, group: "Routines", label: `Lancer la routine « ${scene.name} »`, build: () => runSceneAction(scene) }));
+
+    const byRoom = [...devices].sort((a, b) =>
+        (a.room === "" ? 1 : 0) - (b.room === "" ? 1 : 0) || a.room.localeCompare(b.room, "fr") || a.name.localeCompare(b.name, "fr"));
+    const deviceActions = byRoom.flatMap((device) => deviceChoices(device).map((choice) => ({ ...choice, group: device.room || NO_ROOM_LABEL })));
+
+    return [...routines, ...deviceActions];
+}
+
+/** Finds the choice an action was made from, with its value, to edit it. */
+export function matchChoice(action: Action, choices: ActionChoice[]): { choice: ActionChoice; value?: number } | null {
+    for (const choice of choices) {
+        const built = choice.build(choice.parameter?.initial);
+        if (built.route !== action.route || (built.httpVerb ?? "POST").toUpperCase() !== (action.httpVerb ?? "POST").toUpperCase()) continue;
+        const args = action.args ?? {};
+        const expected = built.args ?? {};
+        const parameterKey = choice.parameter ? (Object.keys(expected).find((k) => k === "targetTemperature" || k === "brightness")) : undefined;
+        const sameArgs = Object.keys(expected).every((k) => k === parameterKey || expected[k] === args[k])
+            && Object.keys(args).every((k) => k in expected);
+        if (!sameArgs) continue;
+        return { choice, value: parameterKey !== undefined ? Number(args[parameterKey]) : undefined };
+    }
+    return null;
+}
+
+const OBJECT_ID = /[0-9a-fA-F]{24}/g;
+
+/** The device an action is about: the last identifier of its route that is a known device. */
+function findDevice(action: Action, devices: HomeDevice[]): HomeDevice | undefined {
+    const ids = [...(action.route.match(OBJECT_ID) ?? []), action.deviceId].reverse();
+    for (const id of ids) {
+        const device = devices.find((d) => d.id === id);
+        if (device) return device;
+    }
+    return undefined;
+}
+
+/**
+ * An action in a sentence, with the names of the devices and routines:
+ * "Allumer Clim salon à 22 °C", "Lancer la routine « Cinéma »".
+ */
+export function describeAction(action: Action, devices: HomeDevice[], scenes: Scene[]): string {
+    const route = action.route ?? "";
+    const args = action.args ?? {};
+
+    const scene = route.match(/\/scene\/([0-9a-fA-F]{24})\/?$/);
+    if (scene) {
+        const found = scenes.find((s) => s._id === scene[1]);
+        return found ? `Lancer la routine « ${found.name} »` : "Lancer une routine supprimée";
+    }
+
+    const verb = (action.httpVerb ?? "POST").toUpperCase();
+    if (/\/schedule(\/[0-9a-fA-F]{24})?\/?$/.test(route)) {
+        if (verb === "POST") return "Créer un programme";
+        if (verb === "PUT") return args.enabled === false ? "Mettre un programme en pause" : args.enabled === true && Object.keys(args).length === 1 ? "Réactiver un programme" : "Modifier un programme";
+        if (verb === "DELETE") return "Supprimer un programme";
+    }
+
+    const device = findDevice(action, devices);
+    const name = device?.name;
+    if (name) {
+        // Edition of the device itself (".../<id>" or ".../<id>/history/<version>/restore").
+        if (verb === "PUT" && new RegExp(`/${device!.id}/?$`).test(route)) return `Modifier la configuration de ${name}`;
+        if (/\/history\/[^/]+\/restore$/.test(route)) return `Restaurer une configuration de ${name}`;
+        if (/\/air\/daikin\/[^/]+\/set-values$/.test(route)) {
+            if (args.power === false) return `Éteindre ${name}`;
+            const parts: string[] = [];
+            if (args.targetTemperature !== undefined) parts.push(`à ${formatNumber(args.targetTemperature)} °C`);
+            if (args.mode) parts.push(`en mode ${modeLabel(args.mode).toLowerCase() || args.mode}`);
+            if (args.power === true) return [`Allumer ${name}`, ...parts].join(" ");
+            if (parts.length > 0) return `Régler ${name} ${parts.join(" ")}`;
+        }
+        if (/\/air\/daikin\/[^/]+\/leds$/.test(route)) return `${args.enabled ? "Allumer" : "Éteindre"} les voyants de ${name}`;
+        if (/\/light\/hue\/.*\/state$/.test(route)) {
+            const off = args.power === "off" || args.on === false;
+            if (off) return `Éteindre ${name}`;
+            if (args.brightness !== undefined) return `Allumer ${name} à ${args.brightness} %`;
+            if (args.color) return `Changer la couleur de ${name}`;
+            return `Allumer ${name}`;
+        }
+        if (/\/network\/endpoints\/[^/]+\/wake$/.test(route)) return `Allumer ${name}`;
+        if (/\/lumene\/[^/]+\/down$/.test(route)) return `Descendre ${name}`;
+        if (/\/lumene\/[^/]+\/up$/.test(route)) return `Monter ${name}`;
+        if (/\/viewsonic\/[^/]+\/power-on$/.test(route)) return `Allumer ${name}`;
+        if (/\/viewsonic\/[^/]+\/power-off$/.test(route)) return `Éteindre ${name}`;
+        if (/\/capabilities\/control$/.test(route)) {
+            const sentences: Record<string, string> = {
+                app_start: `Lancer le nettoyage avec ${name}`,
+                app_pause: `Mettre ${name} en pause`,
+                app_stop: `Arrêter ${name}`,
+                app_charge: `Renvoyer ${name} à sa base`,
+            };
+            if (sentences[args.action]) return sentences[args.action];
+        }
+        if (action.description) return `${action.description} (${name})`;
+    }
+
+    if (action.description) return action.description;
+    return `${verb} ${route}`;
+}

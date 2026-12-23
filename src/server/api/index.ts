@@ -8,6 +8,7 @@ import getPackageVersion from '@jsbits/get-package-version'
 import AirApi from './air';
 import CleaningApi from './cleaning';
 import EventApi from './event';
+import RoomsApi from './rooms';
 import LayoutsApi from './layouts';
 import LightApi from './light';
 import NetworkApi from './network';
@@ -48,6 +49,7 @@ router.use('/network', NetworkApi);
 router.use('/scene', SceneApi);
 router.use('/schedule', SchedulesApi);
 router.use('/projection-screen', ProjectionScreenApi);
+router.use('/rooms', RoomsApi);
 router.use('/video-projector', VideoProjectorApi);
 
 // Final path.

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import {
+    Autocomplete,
     Accordion,
     AccordionDetails,
     AccordionSummary,
@@ -17,6 +18,7 @@ import {
     Typography,
 } from "@mui/material";
 import { Add, Delete, ExpandMore } from "@mui/icons-material";
+import ApiClient from "../../api-client";
 
 import {
     FieldErrors,
@@ -140,7 +142,53 @@ function NumberField({ name, path, schema, required, value, onChange }: FieldPro
     );
 }
 
-function StringField({ name, path, schema, required, value, onChange }: FieldProps) {
+/** The rooms already in use, suggested when choosing the room of a device. */
+let roomsRequest: Promise<string[]> | null = null;
+function useRooms(): string[] {
+    const [rooms, setRooms] = useState<string[]>([]);
+    useEffect(() => {
+        roomsRequest ??= ApiClient.getInstance().get("/rooms")
+            .then((response) => (Array.isArray(response.data) ? response.data.map(String) : []))
+            .catch(() => { roomsRequest = null; return []; });
+        let active = true;
+        roomsRequest.then((list) => { if (active) setRooms(list); });
+        return () => { active = false; };
+    }, []);
+    return rooms;
+}
+
+function RoomField({ name, path, schema, required, value, onChange }: FieldProps) {
+    const { touch } = useContext(FormContext);
+    const error = useFieldError(path);
+    const rooms = useRooms();
+    return (
+        <Autocomplete
+            freeSolo
+            options={rooms}
+            value={value ?? ""}
+            inputValue={value ?? ""}
+            onInputChange={(_, text) => { touch(path); onChange(text); }}
+            renderInput={(params) => (
+                <TextField
+                    {...params}
+                    label={labelOf(name, schema)}
+                    required={required}
+                    error={!!error}
+                    helperText={helperText(schema, required, error)}
+                    size="small"
+                />
+            )}
+            fullWidth
+        />
+    );
+}
+
+function StringField(props: FieldProps) {
+    if (props.schema.format === "room") return <RoomField {...props} />;
+    return <TextStringField {...props} />;
+}
+
+function TextStringField({ name, path, schema, required, value, onChange }: FieldProps) {
     const { touch } = useContext(FormContext);
     const error = useFieldError(path);
     const text = value ?? "";
