@@ -50,8 +50,15 @@ export type VacuumAction = "start" | "pause" | "resume" | "stop" | "dock" | "loc
 
 export const VACUUM_ACTIONS: VacuumAction[] = ["start", "pause", "resume", "stop", "dock", "locate"];
 
+/** Where the robot uploaded its map in the Xiaomi cloud. */
+export type MapSource =
+    | { format: "dreame"; objectName: string; key?: string }
+    | { format: "roborock"; objectName: string };
+
 export interface VacuumDriver {
     readonly model: string;
+    /** The current map, uploaded by the robot; undefined when the robot has none. */
+    mapSource?(): Promise<MapSource | undefined>;
     status(): Promise<VacuumStatus>;
     run(action: VacuumAction): Promise<void>;
     setFanSpeed(value: number): Promise<void>;

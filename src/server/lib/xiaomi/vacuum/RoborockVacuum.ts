@@ -1,6 +1,6 @@
 import Models from "../models";
 import { MiioClient } from "../miio/MiioClient";
-import { FanSpeed, VacuumAction, VacuumActivity, VacuumDriver, VacuumStatus } from "./types";
+import { FanSpeed, MapSource, VacuumAction, VacuumActivity, VacuumDriver, VacuumStatus } from "./types";
 
 /**
  * The first Xiaomi and Roborock robots (rockrobo.vacuum.*, roborock.vacuum.*):
@@ -105,6 +105,16 @@ export class RoborockVacuum implements VacuumDriver {
                 await this.client.call("app_charge");
                 return;
         }
+    }
+
+    /** The robot uploads its map on request; it answers "retry" until it is ready. */
+    async mapSource(): Promise<MapSource | undefined> {
+        for (let attempt = 0; attempt < 4; attempt++) {
+            const [name] = await this.client.call<string[]>("get_map_v1");
+            if (name && name !== "retry") return { format: "roborock", objectName: name };
+            await wait(1000);
+        }
+        return undefined;
     }
 
     async setFanSpeed(value: number): Promise<void> {

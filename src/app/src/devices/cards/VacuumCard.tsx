@@ -1,12 +1,14 @@
-import React from "react";
+import React, { useState } from "react";
 import { Alert, Box, Button, Chip, LinearProgress, Stack, Typography } from "@mui/material";
-import { CleaningServices, EvStation, NotificationsActive, Pause, PlayArrow, Stop } from "@mui/icons-material";
+import { CleaningServices, EvStation, Key, NotificationsActive, Pause, PlayArrow, Stop } from "@mui/icons-material";
 
 import { HomeDevice } from "../../home/homeDevices";
 import DeviceCard, { SettingsSection } from "./DeviceCard";
 import { vacuumApi, VacuumAction } from "./api";
 import { useDeviceAction, usePolling } from "./hooks";
 import { formatNumber } from "./format";
+import VacuumMap from "./VacuumMap";
+import XiaomiAccountDialog from "./XiaomiAccountDialog";
 
 type Activity = "cleaning" | "paused" | "returning" | "charging" | "docked" | "idle" | "error" | "other";
 
@@ -39,6 +41,8 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
     const { id, name, data } = device;
     const { data: state, setData, reach, refresh } = usePolling<VacuumState>(() => vacuumApi.state(id), 10000);
     const { pending, run } = useDeviceAction(name, refresh);
+    // Xiaomi account: to take the token, or to sign in before reading the map.
+    const [account, setAccount] = useState<{ purpose: "token" | "login"; then?: () => void } | null>(null);
 
     const battery = typeof state?.batteryLevel === "number" ? state.batteryLevel : undefined;
     const activity: Activity = state?.activity ?? (state?.cleaning ? "cleaning" : state?.charging ? "charging" : "idle");
@@ -88,6 +92,7 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
     const fanSpeeds = state?.fanSpeeds ?? [];
 
     return (
+        <>
         <DeviceCard
             icon={<CleaningServices />}
             name={name}
@@ -101,9 +106,14 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
                     ["Modèle", state?.modelName ? `${state.modelName} (${state.model})` : state?.model ?? (data.type !== "default" ? data.type : undefined)],
                     ["Dernier nettoyage", lastCleaning || undefined],
                 ],
-                settings: state && (
+                settings: (
                     <>
-                        {fanSpeeds.length > 0 && (
+                        {state && (
+                            <SettingsSection title="Carte" description="Lue depuis le compte Xiaomi, où le robot l’envoie après chaque nettoyage.">
+                                <VacuumMap id={id} onSignIn={(then) => setAccount({ purpose: "login", then })} />
+                            </SettingsSection>
+                        )}
+                        {fanSpeeds.length > 0 && state && (
                             <SettingsSection title="Puissance d’aspiration" description="Pour les prochains nettoyages, et le nettoyage en cours.">
                                 <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
                                     {fanSpeeds.map((speed) => (
@@ -120,12 +130,21 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
                                 </Stack>
                             </SettingsSection>
                         )}
-                        <SettingsSection title="Retrouver le robot" description="Le robot émet un son pour signaler où il se trouve.">
-                            <Button variant="outlined" startIcon={<NotificationsActive />} disabled={busy} onClick={() => act("locate", { success: "le robot sonne", failure: "faire sonner le robot" })}>
-                                Faire sonner
-                            </Button>
-                        </SettingsSection>
+                        {state && (
+                            <SettingsSection title="Retrouver le robot" description="Le robot émet un son pour signaler où il se trouve.">
+                                <Button variant="outlined" startIcon={<NotificationsActive />} disabled={busy} onClick={() => act("locate", { success: "le robot sonne", failure: "faire sonner le robot" })}>
+                                    Faire sonner
+                                </Button>
+                            </SettingsSection>
+                        )}
                     </>
+                ),
+                access: (
+                    <SettingsSection title="Jeton du robot" description="Nécessaire pour piloter le robot. À récupérer à la première connexion, ou après avoir réinitialisé le robot ou l’avoir de nouveau associé à l’application Xiaomi Home.">
+                        <Button variant="outlined" startIcon={<Key />} onClick={() => setAccount({ purpose: "token" })}>
+                            Récupérer depuis le compte Xiaomi
+                        </Button>
+                    </SettingsSection>
                 ),
             }}
         >
@@ -145,5 +164,20 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
                 </Stack>
             )}
         </DeviceCard>
+        {account && (
+            <XiaomiAccountDialog
+                open
+                purpose={account.purpose}
+                robot={{ id, name, ip: data.ip, model: state?.model }}
+                onClose={() => setAccount(null)}
+                onDone={() => {
+                    const then = account.then;
+                    setAccount(null);
+                    refresh();
+                    then?.();
+                }}
+            />
+        )}
+        </>
     );
 }

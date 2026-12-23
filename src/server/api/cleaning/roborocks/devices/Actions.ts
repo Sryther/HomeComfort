@@ -7,6 +7,9 @@ import { MiioError, MiioTimeoutError, MiioTokenError } from "../../../../lib/xia
 import {
     UnsupportedVacuumError, VACUUM_ACTIONS, VacuumAction, VacuumDriver, vacuumClient, vacuumDriver, vacuumInfo,
 } from "../../../../lib/xiaomi/vacuum";
+import { EncryptedMapError, RobotNotInAccountError, robotMap } from "../../../../lib/xiaomi/vacuum/map";
+import ConfigurationHistory from "../../../../lib/api/ConfigurationHistory";
+import { cloud, cloudDevices, NotSignedInError } from "../../../../lib/xiaomi/cloud/session";
 
 /**
  * Robot vacuums (Xiaomi, Roborock): state and control, whatever the protocol
@@ -42,6 +45,9 @@ const withRobot = (handler: RobotHandler) => async (req: Request, res: Response,
         if (error instanceof MiioTimeoutError) return res.status(504).send("Le robot ne répond pas : vérifiez son adresse IP et qu’il est allumé.");
         if (error instanceof UnsupportedVacuumError) return res.status(501).send(`Ce modèle de robot (${error.model}) n’est pas encore pris en charge.`);
         if (error instanceof MiioError) return res.status(502).send(error.message);
+        if (error instanceof NotSignedInError) return res.status(401).send("Connectez-vous au compte Xiaomi (dans les réglages du robot) pour continuer.");
+        if (error instanceof RobotNotInAccountError) return res.status(404).send("Ce robot n’apparaît pas dans le compte Xiaomi connecté.");
+        if (error instanceof EncryptedMapError) return res.status(501).send("Les cartes de ce modèle sont chiffrées d’une façon que Helix ne sait pas encore lire.");
         if (/token|IP address/.test(error?.message ?? "")) return res.status(400).send(error.message);
         return res.status(500).send(error?.message ?? String(error));
     }
@@ -109,4 +115,36 @@ const command = withRobot(async (robot, req, res) => {
     return res.status(200).json({ result });
 });
 
-export default { info, capabilities, state, stateValue, control, command };
+/** GET /:id/map: the current map, downloaded from the Xiaomi cloud (session needed). */
+const map = withRobot(async (robot, _req, res) => {
+    const id = String(robot._id);
+    cloud(); // Signed in to the Xiaomi account? Checked before asking the robot.
+    const driver = await driverOf(robot);
+    const result = await robotMap(driver, () => vacuumClient(id, robot).id);
+    if (!result) return res.status(404).send("Le robot n’a pas encore de carte.");
+    return res.status(200).json(result);
+});
+
+/**
+ * POST /:id/cloud-token {did, updateAddress?}: takes the token (and, if asked,
+ * the address) of the robot from the Xiaomi account Helix is signed in to.
+ */
+const tokenFromCloud = withRobot(async (robot, req, res) => {
+    const did = String(req.body?.did ?? "");
+    if (!did) return res.status(400).send("Choisissez le robot du compte Xiaomi.");
+    const device = (await cloudDevices()).find((d) => d.did === did);
+    if (!device) return res.status(404).send("Ce robot n’apparaît pas dans le compte Xiaomi connecté.");
+    if (!device.token || !/^[0-9a-f]{32}$/i.test(device.token)) return res.status(409).send("Xiaomi ne donne pas de jeton pour cet appareil.");
+    if (robot.token === device.token && (!req.body?.updateAddress || !device.localip || robot.ip === device.localip)) {
+        return res.status(200).json({ ip: robot.ip, model: device.model, name: device.name, unchanged: true });
+    }
+    // Like an edit: the previous configuration can be restored.
+    await ConfigurationHistory.record(Roborock, String(robot._id), ConfigurationHistory.snapshotOf(robot));
+    robot.token = device.token;
+    if (req.body?.updateAddress && device.localip) robot.ip = device.localip;
+    await robot.save();
+    log.info(SCOPE, `${robot.name}: token taken from the Xiaomi account${req.body?.updateAddress && device.localip ? ", address updated" : ""}`);
+    return res.status(200).json({ ip: robot.ip, model: device.model, name: device.name });
+});
+
+export default { info, capabilities, state, stateValue, control, command, map, tokenFromCloud };

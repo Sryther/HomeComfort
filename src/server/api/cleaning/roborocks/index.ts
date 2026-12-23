@@ -18,7 +18,7 @@ router.get('/browse', describe(async (req: Request, res: Response) => {
     }
 }, {
     summary: "Look for the Xiaomi (miIO) devices on the local network",
-    description: "Recent devices do not give their token: it has to be read from the Xiaomi cloud (e.g. with Xiaomi Cloud Tokens Extractor).",
+    description: "Recent devices do not give their token: it is read from the Xiaomi account (see /api/xiaomi/cloud and POST /devices/{id}/cloud-token).",
     query: [{ name: "seconds", description: "How long to listen, 3 seconds by default (1 to 10)" }],
 }));
 

@@ -1,5 +1,5 @@
 import { MiioClient } from "../miio/MiioClient";
-import { FanSpeed, VacuumAction, VacuumActivity, VacuumDriver, VacuumStatus } from "./types";
+import { FanSpeed, MapSource, VacuumAction, VacuumActivity, VacuumDriver, VacuumStatus } from "./types";
 
 /**
  * Robots that speak MIoT: properties and actions numbered by service
@@ -28,6 +28,8 @@ export interface MiotVacuumSpec {
     states: { [code: number]: StateInfo };
     fanSpeeds: FanSpeed[];
     faults?: { [code: number]: string };
+    /** Name of the map file uploaded to the cloud ("name" or "name,key"), Dreame format. */
+    mapObject?: Prop;
 }
 
 /**
@@ -85,6 +87,7 @@ const XIAOMI_D109GL: MiotVacuumSpec = {
     faults: {
         210030: "Réservoir d’eau propre vide",
     },
+    mapObject: { siid: 10, piid: 1 },    // vacuum-map:map-obj-name
 };
 
 export const MIOT_VACUUMS: { [model: string]: MiotVacuumSpec } = {
@@ -143,6 +146,16 @@ export class MiotVacuum implements VacuumDriver {
         if (result && typeof result.code === "number" && result.code !== 0) {
             throw new Error(`${this.model} refused ${action} (code ${result.code})`);
         }
+    }
+
+    async mapSource(): Promise<MapSource | undefined> {
+        const prop = this.spec.mapObject;
+        if (!prop) return undefined;
+        const [result] = await this.client.call<PropertyResult[]>("get_properties", [{ did: "map", siid: prop.siid, piid: prop.piid }]);
+        const value = result?.code === 0 && typeof result.value === "string" ? result.value.trim() : "";
+        if (!value) return undefined;
+        const [objectName, key] = value.split(",");
+        return { format: "dreame", objectName, ...(key ? { key } : {}) };
     }
 
     async setFanSpeed(value: number): Promise<void> {

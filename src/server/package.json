@@ -18,7 +18,6 @@
     "moment": "^2.31.0",
     "mongoose": "^9.13.6",
     "morgan": "^1.12.1",
-    "node-gzip": "^1.1.2",
     "node-hue-api": "^5.0.0-beta.16",
     "ping": "^1.0.0",
     "redoc-express": "^2.1.3",

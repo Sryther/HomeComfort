@@ -16,6 +16,7 @@ import SceneApi from './scene';
 import SchedulesApi from './schedule';
 import ProjectionScreenApi from './projection-screen';
 import VideoProjectorApi from './video-projector';
+import XiaomiApi from './xiaomi';
 import schedulesAndScenesInterceptor from "../lib/api/middlewares/schedules-and-scenes";
 import addPropertiesToRequestInterceptor from "../lib/api/middlewares/add-properties-to-request";
 import saveEventsInterceptor from "../lib/api/middlewares/save-events";
@@ -51,6 +52,7 @@ router.use('/schedule', SchedulesApi);
 router.use('/projection-screen', ProjectionScreenApi);
 router.use('/rooms', RoomsApi);
 router.use('/video-projector', VideoProjectorApi);
+router.use('/xiaomi/cloud', XiaomiApi);
 
 // Final path.
 App.use('/api', router);

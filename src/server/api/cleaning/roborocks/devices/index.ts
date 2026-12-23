@@ -2,7 +2,6 @@ import Roborock from "../../../../data/models/cleaning/roborock/Roborock";
 import CRUDRouting from "../../../../lib/api/CRUDRouting";
 import { describe } from "../../../../lib/api/openapi";
 import Actions from "./Actions";
-import MapApi from "./map";
 
 const router = CRUDRouting.createRouter(new CRUDRouting.CRUDRouter<typeof Roborock>(Roborock));
 
@@ -51,12 +50,29 @@ router.post("/:id/command", describe(Actions.command, {
     responses: { "200": { description: "`{ result }`: the answer of the robot" }, ...errors },
 }));
 
-router.get("/:id/map", describe(MapApi.getMap, {
-    summary: "Download and parse the current cleaning map, through the Xiaomi cloud (Roborock robots only)",
-    query: [
-        { name: "username", description: "Xiaomi account username" },
-        { name: "password", description: "Xiaomi account password" },
-    ],
+router.get("/:id/map", describe(Actions.map, {
+    summary: "Read the current map of the robot, through the Xiaomi cloud",
+    description: "Needs a Xiaomi cloud session (see /api/xiaomi/cloud). MIoT robots made by Dreame (such as the X20 Max): `{ format: \"image\", image (PNG, base64), width, height, rooms, robot, charger }`, positions in % of the image. Roborock robots: `{ format: \"roborock\", map }`.",
+    responses: {
+        "200": { description: "The map" },
+        "401": { description: "Not signed in to the Xiaomi cloud" },
+        "404": { description: "No map yet, or robot not in the Xiaomi account" },
+        "501": { description: "Map format not supported (encrypted)" },
+        "502": { description: "The robot refused the command" },
+        "504": { description: "The robot did not answer" },
+    },
+}));
+router.post("/:id/cloud-token", describe(Actions.tokenFromCloud, {
+    summary: "Take the token of the robot from the Xiaomi account (signed in through /api/xiaomi/cloud)",
+    body: {
+        type: "object",
+        required: ["did"],
+        properties: {
+            did: { type: "string", description: "Id of the device in the Xiaomi account (`GET /api/xiaomi/cloud/devices`)" },
+            updateAddress: { type: "boolean", description: "Also take the IP address known by the Xiaomi account" },
+        },
+    },
+    responses: { "200": { description: "`{ ip, model, name }` (the token is not given back)" }, "401": { description: "Not signed in" }, "404": { description: "Robot not found" } },
 }));
 
 export default router;

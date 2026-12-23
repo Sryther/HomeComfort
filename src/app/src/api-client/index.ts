@@ -149,7 +149,8 @@ class ApiClient {
      * @return {void} Nothing is returned by this method.
      */
     private static handleApiError(verb: string, uri: string, error: any) {
-        console.error(`Could not ${verb.toUpperCase()} on ${uri}.`, error);
+        // Not the error itself: it holds the request, whose body may be a password.
+        console.error(`Could not ${verb.toUpperCase()} on ${uri}: ${error?.response?.status ?? error?.message ?? error}`);
     }
 }
 

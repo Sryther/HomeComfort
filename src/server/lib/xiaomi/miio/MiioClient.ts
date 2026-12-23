@@ -88,6 +88,11 @@ export class MiioClient {
         this.port = options.port ?? MIIO_PORT;
     }
 
+    /** Id of the device (its "did" in the Xiaomi cloud), known after the first exchange. */
+    get id(): string | undefined {
+        return this.deviceId ? String(this.deviceId) : undefined;
+    }
+
     /** Sends a command and gives its result. */
     call<T = any>(method: string, params: unknown = []): Promise<T> {
         const run = () => this.send<T>(method, params);
