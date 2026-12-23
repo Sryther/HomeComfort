@@ -7,7 +7,7 @@ import { MiioError, MiioTimeoutError, MiioTokenError } from "../../../../lib/xia
 import {
     UnsupportedVacuumError, VACUUM_ACTIONS, VacuumAction, VacuumDriver, vacuumClient, vacuumDriver, vacuumInfo,
 } from "../../../../lib/xiaomi/vacuum";
-import { EncryptedMapError, RobotNotInAccountError, robotMap } from "../../../../lib/xiaomi/vacuum/map";
+import { EncryptedMapError, RobotNotInAccountError, robotMap, UndecryptableMapError } from "../../../../lib/xiaomi/vacuum/map";
 import ConfigurationHistory from "../../../../lib/api/ConfigurationHistory";
 import { cloud, cloudDevices, NotSignedInError } from "../../../../lib/xiaomi/cloud/session";
 
@@ -48,6 +48,7 @@ const withRobot = (handler: RobotHandler) => async (req: Request, res: Response,
         if (error instanceof NotSignedInError) return res.status(401).send("Connectez-vous au compte Xiaomi (dans les réglages du robot) pour continuer.");
         if (error instanceof RobotNotInAccountError) return res.status(404).send("Ce robot n’apparaît pas dans le compte Xiaomi connecté.");
         if (error instanceof EncryptedMapError) return res.status(501).send("Les cartes de ce modèle sont chiffrées d’une façon que Helix ne sait pas encore lire.");
+        if (error instanceof UndecryptableMapError) return res.status(502).send("La carte reçue du compte Xiaomi n’a pas pu être déchiffrée : le format de ce robot a peut-être changé.");
         if (/token|IP address/.test(error?.message ?? "")) return res.status(400).send(error.message);
         return res.status(500).send(error?.message ?? String(error));
     }

@@ -206,7 +206,13 @@ export class MiotVacuum implements VacuumDriver {
         const prop = this.spec.mapObject;
         if (!prop) return undefined;
         const [result] = await this.client.call<PropertyResult[]>("get_properties", [{ did: "map", siid: prop.siid, piid: prop.piid }]);
-        const value = result?.code === 0 && typeof result.value === "string" ? result.value.trim() : "";
+        let value = result?.code === 0 && typeof result.value === "string" ? result.value.trim() : "";
+        // Some robots wrap it: {"index": 0, "obj_name": "…"}.
+        if (value.startsWith("{")) {
+            try {
+                value = String(JSON.parse(value).obj_name ?? "").trim();
+            } catch { /* taken as it is */ }
+        }
         if (!value) return undefined;
         const [objectName, key] = value.split(",");
         return { format: "dreame", objectName, ...(key ? { key } : {}) };
