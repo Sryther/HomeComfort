@@ -1,3 +1,6 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "react-toastify";
+
 import ApiClient from "../api-client";
 
 export interface RunResult {
@@ -20,4 +23,26 @@ export async function runScene(scene: { _id: string; name: string }): Promise<Ru
     } catch {
         return { ok: false, message: `La routine « ${scene.name} » n’a pas pu être lancée.` };
     }
+}
+
+export type RunState = "idle" | "running" | "done" | "failed";
+
+/** Runs a routine and tells its state: running, then done or failed for a few seconds. */
+export function useSceneRunner(scene: { _id: string; name: string }) {
+    const [state, setState] = useState<RunState>("idle");
+    const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    useEffect(() => () => clearTimeout(resetTimer.current), []);
+
+    const run = useCallback(async () => {
+        if (state === "running") return;
+        setState("running");
+        clearTimeout(resetTimer.current);
+        const result = await runScene(scene);
+        setState(result.ok ? "done" : "failed");
+        if (result.ok) toast.success(result.message);
+        else toast.error(result.message);
+        resetTimer.current = setTimeout(() => setState("idle"), 4000);
+    }, [scene, state]);
+
+    return { state, run };
 }

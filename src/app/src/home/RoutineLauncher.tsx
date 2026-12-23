@@ -1,30 +1,13 @@
-import React, { useEffect, useRef, useState } from "react";
+import React from "react";
 import { ButtonBase, CircularProgress, Stack, Typography } from "@mui/material";
 import { CheckCircle, ErrorOutlined, PlayCircle } from "@mui/icons-material";
-import { toast } from "react-toastify";
 
-import { runScene } from "./routines";
-
-type RunState = "idle" | "running" | "done" | "failed";
+import { useSceneRunner } from "./routines";
 
 /** A big button that runs a routine, with feedback while it runs and once it is done. */
 export default function RoutineLauncher({ scene }: { scene: any }) {
-    const [state, setState] = useState<RunState>("idle");
-    const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-    useEffect(() => () => clearTimeout(resetTimer.current), []);
-
+    const { state, run } = useSceneRunner(scene);
     const count = Array.isArray(scene.actions) ? scene.actions.length : 0;
-
-    const run = async () => {
-        if (state === "running") return;
-        setState("running");
-        clearTimeout(resetTimer.current);
-        const result = await runScene(scene);
-        setState(result.ok ? "done" : "failed");
-        if (result.ok) toast.success(result.message);
-        else toast.error(result.message);
-        resetTimer.current = setTimeout(() => setState("idle"), 4000);
-    };
 
     const icon = {
         idle: <PlayCircle sx={{ fontSize: 36, color: "primary.main" }} />,

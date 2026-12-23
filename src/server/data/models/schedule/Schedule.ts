@@ -9,10 +9,12 @@ import {ActionDocument, ActionSchema} from "../action/Action";
  * @interface ScheduleDocument
  * @property {string} cronExpression - A CRON-formatted string specifying the schedule for the task.
  * @property {ActionDocument} action - The action or task associated with the schedule.
+ * @property {boolean} enabled - Whether the schedule runs; a paused schedule is kept but does not run.
  */
 export interface ScheduleDocument extends Document {
     cronExpression: string,
-    action: ActionDocument
+    action: ActionDocument,
+    enabled: boolean
 }
 
 /**
@@ -36,7 +38,14 @@ const ScheduleSchema = new Schema<ScheduleDocument>({
         validate: CronValidator.isValidCron,
         required: true
     },
-    action: ActionSchema
+    action: ActionSchema,
+    enabled: {
+        title: "Actif",
+        description: "Un programme en pause est conservé mais ne se déclenche pas.",
+        type: Boolean,
+        required: false,
+        default: true
+    }
 });
 
 const Schedule = model<ScheduleDocument>('Schedule', ScheduleSchema);

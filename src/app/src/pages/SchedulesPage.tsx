@@ -1,251 +1,139 @@
-import React, { Component } from "react";
+import React, { useState } from "react";
 import {
+    Alert,
     Box,
     Button,
     Card,
-    CardContent,
     Dialog,
     DialogActions,
     DialogContent,
+    DialogContentText,
     DialogTitle,
-    FormControl,
-    InputLabel,
-    MenuItem,
-    Select,
-    Stack,
-    TextField,
-    Typography,
     IconButton,
-    Tooltip
+    Skeleton,
+    Stack,
+    Switch,
+    Tooltip,
+    Typography,
 } from "@mui/material";
-import DeleteIcon from "@mui/icons-material/Delete";
-import AddIcon from "@mui/icons-material/Add";
-import _ from "lodash";
+import { Add, DeleteOutlined, Edit, Schedule as ScheduleIcon } from "@mui/icons-material";
+import { toast } from "react-toastify";
 
-import ScheduleApiClient from "../api-client/clients/ScheduleApiClient";
-import SceneApiClient from "../api-client/clients/SceneApiClient";
+import ApiClient from "../api-client";
 import Page from "../ui/page/Page";
+import EmptyState from "../ui/state/EmptyState";
+import { useHomeData } from "../home/homeDevices";
+import { describeAction } from "../automation/actions";
+import ScheduleWizard, { Schedule } from "../automation/ScheduleWizard";
+import { useSchedules } from "../automation/schedules";
+import { describeCron, formatNextRun } from "../automation/when";
 
-interface State {
-    schedules: any;
-    scenes: any;
-    isCreateOpen: boolean;
+export default function SchedulesPage() {
+    const { devices, scenes } = useHomeData();
+    const { schedules, setSchedules, loading, failed, reload } = useSchedules();
+    const [editing, setEditing] = useState<Schedule | undefined>(undefined);
+    const [wizardOpen, setWizardOpen] = useState(false);
+    const [deleting, setDeleting] = useState<Schedule | null>(null);
 
-    // Create form
-    cronExpression?: string;
-    mode?: "scene" | "advanced";
-    sceneId?: string;
-
-    route: string;
-    httpVerb: string;
-    argsJson: string;
-
-    loading: boolean;
-}
-
-export default class SchedulesPage extends Component<{}, State> {
-    state: State = {
-        schedules: [],
-        scenes: [],
-        isCreateOpen: false,
-
-        cronExpression: "0 20 * * *", // exemple
-        mode: "scene",
-        sceneId: undefined,
-
-        route: "",
-        httpVerb: "POST",
-        argsJson: "{}", // JSON string
-
-        loading: false
+    const open = (schedule?: Schedule) => {
+        setEditing(schedule);
+        setWizardOpen(true);
     };
 
-    async componentDidMount() {
-        await this.reload();
-    }
-
-    async reload() {
-        this.setState({ loading: true });
+    const toggle = async (schedule: Schedule, enabled: boolean) => {
+        setSchedules((list) => list.map((s) => (s._id === schedule._id ? { ...s, enabled } : s)));
         try {
-            const [schedules, scenes] = await Promise.all([
-                ScheduleApiClient.getInstance().all(),
-                SceneApiClient.getInstance().all()
-            ]);
-            this.setState({ schedules, scenes });
-        } finally {
-            this.setState({ loading: false });
+            await ApiClient.getInstance().put(`/schedule/${schedule._id}`, { enabled });
+            toast.success(enabled ? "Programme réactivé." : "Programme mis en pause.");
+        } catch {
+            toast.error(enabled ? "Le programme n’a pas pu être réactivé." : "Le programme n’a pas pu être mis en pause.");
         }
-    }
-
-    openCreate = () => this.setState({ isCreateOpen: true });
-    closeCreate = () => this.setState({ isCreateOpen: false });
-
-    deleteSchedule = async (id: string) => {
-        await ScheduleApiClient.getInstance().remove(id);
-        await this.reload();
+        reload();
     };
 
-    createSchedule = async () => {
-        const { cronExpression, mode, sceneId, route, httpVerb, argsJson } = this.state;
-
-        let action: any;
-
-        if (mode === "scene") {
-            if (_.isNil(sceneId) || sceneId === "") return;
-
-            action = {
-                route: `/api/scene/${sceneId}`,
-                httpVerb: "POST",
-                deviceId: sceneId,
-                deviceType: "scene",
-                args: {}
-            };
-        } else {
-            // Advanced
-            let args: any = {};
-            try {
-                args = JSON.parse(argsJson || "{}");
-            } catch {
-                // On laisse échouer côté API si besoin ; tu peux aussi afficher une toast ici
-                args = {};
-            }
-
-            action = {
-                route,
-                httpVerb,
-                deviceId: "manual",
-                deviceType: "manual",
-                args
-            };
+    const remove = async () => {
+        if (!deleting) return;
+        try {
+            await ApiClient.getInstance().delete(`/schedule/${deleting._id}`);
+            toast.success("Programme supprimé.");
+        } catch {
+            toast.error("Le programme n’a pas pu être supprimé.");
         }
-
-        await ScheduleApiClient.getInstance().create({
-            cronExpression,
-            action
-        });
-
-        this.closeCreate();
-        await this.reload();
+        setDeleting(null);
+        reload();
     };
 
-    render() {
-        const { schedules, scenes, isCreateOpen, cronExpression, mode, sceneId, route, httpVerb, argsJson } = this.state;
+    const sorted = [...schedules].sort((a, b) =>
+        (a.enabled === false ? 1 : 0) - (b.enabled === false ? 1 : 0)
+        || String(a.nextRun ?? "").localeCompare(String(b.nextRun ?? "")));
 
-        return (
-            <Page
-                title="Programmes"
-                subtitle="Planifiez des routines ou des appels API avancés."
-                right={
-                    <Button variant="contained" startIcon={<AddIcon />} onClick={this.openCreate}>
-                        Nouveau programme
-                    </Button>
-                }
-            >
+    return (
+        <Page
+            title="Programmes"
+            subtitle="Les actions qui se lancent toutes seules, aux jours et à l’heure choisis."
+            right={<Button variant="contained" startIcon={<Add />} onClick={() => open()} sx={{ minHeight: 44 }}>Nouveau programme</Button>}
+        >
+            {failed && <Alert severity="warning" sx={{ mb: 2 }}>Les programmes n’ont pas pu être chargés.</Alert>}
 
-                <Stack spacing={1}>
-                    {schedules.map((s: any) => (
-                        <Card key={s._id} sx={{ m: 0.5 }}>
-                            <CardContent>
-                                <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                                    <Box>
-                                        <Typography variant="subtitle1">{s.cronExpression}</Typography>
-                                        <Typography variant="body2" sx={{ opacity: 0.8 }}>
-                                            {s.action?.httpVerb} {s.action?.route}
-                                        </Typography>
-                                        <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                                            deviceType={s.action?.deviceType} deviceId={s.action?.deviceId}
-                                        </Typography>
-                                    </Box>
-                                    <Tooltip title="Supprimer">
-                                        <IconButton onClick={() => this.deleteSchedule(s._id)} size="small">
-                                            <DeleteIcon fontSize="small" />
-                                        </IconButton>
-                                    </Tooltip>
-                                </Stack>
-                            </CardContent>
+            {loading && <Stack spacing={1.5}>{[0, 1].map((i) => <Skeleton key={i} variant="rounded" height={96} />)}</Stack>}
+
+            {!loading && !failed && schedules.length === 0 && (
+                <EmptyState
+                    title="Aucun programme"
+                    description="Un programme lance une routine ou une action tout seul, par exemple « En semaine à 7 h 00, lancer la routine Réveil »."
+                    actionLabel="Créer un programme"
+                    onAction={() => open()}
+                />
+            )}
+
+            <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", lg: "repeat(2, minmax(0, 1fr))" } }}>
+                {sorted.map((schedule) => {
+                    const enabled = schedule.enabled !== false;
+                    return (
+                        <Card key={schedule._id} variant="outlined" sx={{ borderRadius: "16px", backgroundImage: "none", p: 2, opacity: enabled ? 1 : 0.7 }}>
+                            <Stack direction="row" spacing={1.5} sx={{ alignItems: "flex-start" }}>
+                                <ScheduleIcon sx={{ color: enabled ? "primary.main" : "text.secondary", mt: 0.25 }} aria-hidden />
+                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                    <Typography variant="subtitle1" sx={{ lineHeight: 1.3 }}>{describeCron(schedule.cronExpression)}</Typography>
+                                    <Typography variant="body1" sx={{ overflowWrap: "anywhere" }}>{describeAction(schedule.action, devices, scenes)}</Typography>
+                                    <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
+                                        {!enabled ? "En pause" : schedule.nextRun ? `Prochaine fois : ${formatNextRun(schedule.nextRun)}` : ""}
+                                    </Typography>
+                                </Box>
+                                <Switch
+                                    checked={enabled}
+                                    onChange={(_, checked) => toggle(schedule, checked)}
+                                    slotProps={{ input: { "aria-label": enabled ? "Mettre en pause" : "Réactiver" } }}
+                                />
+                            </Stack>
+                            <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end", mt: 1 }}>
+                                <Button startIcon={<Edit />} onClick={() => open(schedule)}>Modifier</Button>
+                                <Tooltip title="Supprimer">
+                                    <IconButton onClick={() => setDeleting(schedule)} aria-label="Supprimer le programme" sx={{ width: 44, height: 44 }}>
+                                        <DeleteOutlined />
+                                    </IconButton>
+                                </Tooltip>
+                            </Stack>
                         </Card>
-                    ))}
-                </Stack>
+                    );
+                })}
+            </Box>
 
-                <Dialog open={isCreateOpen} onClose={this.closeCreate} maxWidth="sm" fullWidth>
-                    <DialogTitle>Nouveau programme</DialogTitle>
-                    <DialogContent>
-                        <Stack spacing={2} sx={{ mt: 1 }}>
-                            <TextField
-                                label="Expression CRON"
-                                value={cronExpression}
-                                onChange={(e) => this.setState({ cronExpression: e.target.value })}
-                                helperText="Exemple: 0 20 * * * (tous les jours à 20:00)"
-                                fullWidth
-                            />
+            <ScheduleWizard open={wizardOpen} onClose={() => setWizardOpen(false)} devices={devices} scenes={scenes} schedule={editing} />
 
-                            <FormControl fullWidth>
-                                <InputLabel>Type</InputLabel>
-                                <Select
-                                    label="Type"
-                                    value={mode}
-                                    onChange={(e) => this.setState({ mode: e.target.value as any })}
-                                >
-                                    <MenuItem value="scene">Déclencher une scène (routine)</MenuItem>
-                                    <MenuItem value="advanced">Action avancée (route + verbe)</MenuItem>
-                                </Select>
-                            </FormControl>
-
-                            {mode === "scene" ? (
-                                <FormControl fullWidth>
-                                    <InputLabel>Scène</InputLabel>
-                                    <Select
-                                        label="Scène"
-                                        value={sceneId || ""}
-                                        onChange={(e) => this.setState({ sceneId: e.target.value as string })}
-                                    >
-                                        {scenes.map((sc: any) => (
-                                            <MenuItem key={sc._id} value={sc._id}>
-                                                {sc.name}
-                                            </MenuItem>
-                                        ))}
-                                    </Select>
-                                </FormControl>
-                            ) : (
-                                <>
-                                    <TextField
-                                        label="Route (ex: /light/hue/...)"
-                                        value={route}
-                                        onChange={(e) => this.setState({ route: e.target.value })}
-                                        fullWidth
-                                    />
-                                    <FormControl fullWidth>
-                                        <InputLabel>Verbe HTTP</InputLabel>
-                                        <Select
-                                            label="Verbe HTTP"
-                                            value={httpVerb}
-                                            onChange={(e) => this.setState({ httpVerb: e.target.value as string })}
-                                        >
-                                            <MenuItem value="POST">POST</MenuItem>
-                                            <MenuItem value="PUT">PUT</MenuItem>
-                                            <MenuItem value="DELETE">DELETE</MenuItem>
-                                        </Select>
-                                    </FormControl>
-                                    <TextField
-                                        label="Args (JSON)"
-                                        value={argsJson}
-                                        onChange={(e) => this.setState({ argsJson: e.target.value })}
-                                        fullWidth
-                                        multiline
-                                        minRows={4}
-                                    />
-                                </>
-                            )}
-                        </Stack>
-                    </DialogContent>
-                    <DialogActions>
-                        <Button onClick={this.closeCreate}>Annuler</Button>
-                        <Button variant="contained" onClick={this.createSchedule}>
-                            Créer
-                        </Button>
-                    </DialogActions>
-                </Dialog>
-            </Page>
-        );
-    }
+            <Dialog open={deleting !== null} onClose={() => setDeleting(null)}>
+                <DialogTitle>Supprimer ce programme ?</DialogTitle>
+                <DialogContent>
+                    <DialogContentText>
+                        {deleting && `${describeCron(deleting.cronExpression)} : ${describeAction(deleting.action, devices, scenes)}.`}
+                        {" "}Pour l’arrêter un moment seulement, mettez-le plutôt en pause.
+                    </DialogContentText>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setDeleting(null)}>Annuler</Button>
+                    <Button color="error" variant="contained" onClick={remove}>Supprimer</Button>
+                </DialogActions>
+            </Dialog>
+        </Page>
+    );
 }

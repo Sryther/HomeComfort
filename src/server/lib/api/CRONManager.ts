@@ -1,4 +1,4 @@
-import { CronJob } from 'cron';
+import { CronJob, sendAt } from 'cron';
 import {Types} from "mongoose";
 import cronstrue from 'cronstrue/i18n';
 import axios, {Method, AxiosRequestConfig} from "axios";
@@ -68,14 +68,20 @@ export default class CRONManager {
     /**
      * Registers (and starts) a live CronJob for the given schedule, replacing any
      * existing job with the same id. The job map is keyed by the string form of the
-     * schedule id so it can be looked up again on removal.
+     * schedule id so it can be looked up again on removal. A paused schedule
+     * (`enabled: false`) only has its job stopped.
      */
-    static register(schedule: ScheduleDocument): CronJob {
+    static register(schedule: ScheduleDocument): CronJob | null {
         const id = String(schedule._id);
 
         const existing = this.cronjobs.get(id);
         if (existing !== undefined) {
             existing.stop();
+            this.cronjobs.delete(id);
+        }
+
+        if (schedule.enabled === false) {
+            return null;
         }
 
         const job = new CronJob(schedule.cronExpression, async () => {
@@ -131,12 +137,35 @@ export default class CRONManager {
         return await this.runAction(schedule.action);
     }
 
-    static async runScene(scene: SceneDocument) {
-        if (scene.actions !== undefined) {
-            return Promise.all(scene.actions.map(this.runAction.bind(this)));
-        } else {
-            return Promise.resolve(null);
+    /**
+     * When a schedule will run next (in the server time zone), or null when it
+     * is paused or its expression cannot be read.
+     */
+    static nextRun(schedule: Pick<ScheduleDocument, "cronExpression" | "enabled">): string | null {
+        if (schedule.enabled === false) return null;
+        try {
+            return sendAt(schedule.cronExpression).toISO();
+        } catch {
+            return null;
         }
+    }
+
+    /**
+     * Runs every action of a scene, all at once, and tells how many were done
+     * and which ones failed (by their description, or their route).
+     */
+    static async runScene(scene: SceneDocument): Promise<{ total: number, done: number, failed: string[] }> {
+        const actions = scene.actions ?? [];
+        const results = await Promise.allSettled(actions.map((action) => this.runAction(action)));
+        const failed = results
+            .map((result, index) => result.status === "rejected" ? (actions[index].description || actions[index].route) : null)
+            .filter((description): description is string => description !== null);
+        for (const [index, result] of results.entries()) {
+            if (result.status === "rejected") {
+                log.error("SCENE", `Action ${actions[index].route} of scene ${scene._id} failed: ${result.reason?.message ?? result.reason}`);
+            }
+        }
+        return { total: actions.length, done: actions.length - failed.length, failed };
     }
 
     static async addJob(deviceType: string | undefined, deviceId: Types.ObjectId | string | undefined, cronExpression: string, description: string, route: string, httpVerb: string, args: any): Promise<ScheduleDocument | null> {

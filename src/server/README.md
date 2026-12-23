@@ -59,3 +59,23 @@ lights router) also serves:
 `PUT /<resource>/:id` returns the updated resource and `400` when it does not
 pass the model's validation; a `null` value removes an optional field. Paths
 marked `readOnly` cannot be changed through these routes.
+
+### Rooms
+
+Every device (air conditioners, Hue lights, network endpoints, projection
+screens, video projectors, robot vacuums) has an optional `room` field, empty
+by default. The app groups the devices by room on its home page; the devices
+without a room are shown under "Sans pièce". `GET /rooms` lists the rooms in
+use, sorted by name (the app suggests them in the edition form, where the
+`room` path has the `room` format).
+
+### Schedules and scenes
+
+- `GET /schedule` returns each schedule with `nextRun`, its next run in the
+  server time zone (ISO 8601), or `null` when it is paused.
+- A schedule has an `enabled` field (`true` by default). `PUT /schedule/:id`
+  saves the schedule and replaces its live cron job, or stops it when
+  `enabled` is `false`: a paused schedule is kept but does not run.
+- `POST /scene/:id` runs every action of the scene and answers
+  `{ total, done, failed }`, `failed` being the descriptions (or routes) of
+  the actions that failed, so that the app can say which ones.

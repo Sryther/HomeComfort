@@ -1,134 +1,135 @@
-import React, { Component } from "react";
-import { Chip, Card, CardContent, Stack, Typography, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField } from "@mui/material";
-import _ from "lodash";
+import React, { useState } from "react";
+import { Alert, Box, Button, Card, CircularProgress, Divider, Skeleton, Stack, Typography } from "@mui/material";
+import { CheckCircle, Edit, ErrorOutlined, EventNote, PlayArrow } from "@mui/icons-material";
 
-import SceneApiClient from "../api-client/clients/SceneApiClient";
-import {onResourceUpdated} from "../ui/resource-editor/resourceEvents";
-import ScheduleApiClient from "../api-client/clients/ScheduleApiClient";
 import Page from "../ui/page/Page";
+import EmptyState from "../ui/state/EmptyState";
+import ResourceEditorDialog from "../ui/resource-editor/ResourceEditorDialog";
+import { HomeDevice, useHomeData } from "../home/homeDevices";
+import { useSceneRunner } from "../home/routines";
+import { describeAction, runSceneAction, Scene, sceneRoute } from "../automation/actions";
+import ScheduleWizard, { Schedule } from "../automation/ScheduleWizard";
+import { useSchedules } from "../automation/schedules";
+import { describeCron, formatNextRun } from "../automation/when";
 
-interface State {
-    scenes: any;
-    schedules: any;
+function RoutineCard({ scene, devices, scenes, schedules, onSchedule, onEdit }: {
+    scene: Scene;
+    devices: HomeDevice[];
+    scenes: Scene[];
+    schedules: Schedule[];
+    onSchedule: () => void;
+    onEdit: () => void;
+}) {
+    const { state, run } = useSceneRunner(scene);
+    const actions = [...(scene.actions ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const linked = schedules.filter((s) => s.action?.route === sceneRoute(scene._id));
 
-    isAddOpen: boolean;
-    targetSceneId?: string;
-    cronExpression: string;
+    const runLabel = { idle: "Lancer", running: "En cours…", done: "Terminé", failed: "Échec, relancer" }[state];
+    const runIcon = {
+        idle: <PlayArrow />,
+        running: <CircularProgress size={20} color="inherit" />,
+        done: <CheckCircle />,
+        failed: <ErrorOutlined />,
+    }[state];
+
+    return (
+        <Card variant="outlined" sx={{ borderRadius: "16px", backgroundImage: "none", p: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
+            <Typography variant="h6" component="h2" sx={{ overflowWrap: "anywhere" }}>{scene.name}</Typography>
+
+            {actions.length === 0 ? (
+                <Typography variant="body2" sx={{ color: "text.secondary" }}>Cette routine ne contient encore aucune action.</Typography>
+            ) : (
+                <Box component="ol" sx={{ m: 0, pl: 3, "& li": { py: 0.25 } }}>
+                    {actions.map((action, index) => (
+                        <Typography component="li" variant="body1" key={action._id ?? index}>{describeAction(action, devices, scenes)}</Typography>
+                    ))}
+                </Box>
+            )}
+
+            <Button
+                variant="contained"
+                size="large"
+                color={state === "done" ? "success" : state === "failed" ? "error" : "primary"}
+                startIcon={runIcon}
+                onClick={run}
+                disabled={actions.length === 0 || state === "running"}
+                sx={{ minHeight: 52 }}
+                aria-live="polite"
+            >
+                {runLabel}
+            </Button>
+
+            <Divider />
+
+            <Box>
+                <Typography variant="subtitle2">Programmes</Typography>
+                {linked.length === 0 ? (
+                    <Typography variant="body2" sx={{ color: "text.secondary" }}>Lancée seulement à la demande.</Typography>
+                ) : (
+                    linked.map((schedule) => (
+                        <Typography variant="body2" key={schedule._id} sx={{ color: schedule.enabled === false ? "text.secondary" : undefined }}>
+                            {describeCron(schedule.cronExpression)}
+                            {schedule.enabled === false ? " (en pause)" : schedule.nextRun ? ` · prochaine fois ${formatNextRun(schedule.nextRun)}` : ""}
+                        </Typography>
+                    ))
+                )}
+            </Box>
+
+            <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
+                <Button variant="outlined" startIcon={<EventNote />} onClick={onSchedule}>Programmer</Button>
+                <Button startIcon={<Edit />} onClick={onEdit}>Modifier</Button>
+            </Stack>
+        </Card>
+    );
 }
 
-export default class RoutinesPage extends Component<{}, State> {
-    state: State = {
-        scenes: [],
-        schedules: [],
-        isAddOpen: false,
-        targetSceneId: undefined,
-        cronExpression: "0 20 * * *"
-    };
+export default function RoutinesPage() {
+    const { devices, scenes, loading, failures } = useHomeData();
+    const { schedules } = useSchedules();
+    const [scheduling, setScheduling] = useState<Scene | null>(null);
+    const [editing, setEditing] = useState<Scene | null>(null);
+    const ordered = [...scenes].sort((a, b) => String(a.name).localeCompare(String(b.name), "fr"));
 
-    private stopListening?: () => void;
+    return (
+        <Page title="Routines" subtitle="Plusieurs actions lancées d’un seul geste, à la demande ou à heure fixe.">
+            {failures > 0 && <Alert severity="warning" sx={{ mb: 2 }}>Certaines informations n’ont pas pu être chargées : des noms d’équipements peuvent manquer.</Alert>}
 
-    async componentDidMount() {
-        this.stopListening = onResourceUpdated(() => { this.reload(); });
-        await this.reload();
-    }
+            {loading && <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" } }}>{[0, 1].map((i) => <Skeleton key={i} variant="rounded" height={260} />)}</Box>}
 
-    componentWillUnmount() {
-        this.stopListening?.();
-    }
+            {!loading && scenes.length === 0 && (
+                <EmptyState title="Aucune routine" description="Les routines regroupent plusieurs actions, par exemple « Cinéma » : descendre l’écran, allumer le vidéoprojecteur et éteindre les lumières." />
+            )}
 
-    async reload() {
-        const [scenes, schedules] = await Promise.all([
-            SceneApiClient.getInstance().all(),
-            ScheduleApiClient.getInstance().all()
-        ]);
-        this.setState({ scenes, schedules });
-    }
+            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr))" }, alignItems: "start" }}>
+                {ordered.map((scene) => (
+                    <RoutineCard
+                        key={scene._id}
+                        scene={scene}
+                        devices={devices}
+                        scenes={scenes}
+                        schedules={schedules}
+                        onSchedule={() => setScheduling(scene)}
+                        onEdit={() => setEditing(scene)}
+                    />
+                ))}
+            </Box>
 
-    openAdd = (sceneId: string) => {
-        this.setState({ isAddOpen: true, targetSceneId: sceneId });
-    };
+            <ScheduleWizard
+                open={scheduling !== null}
+                onClose={() => setScheduling(null)}
+                devices={devices}
+                scenes={scenes}
+                presetAction={scheduling ? runSceneAction(scheduling) : undefined}
+            />
 
-    closeAdd = () => this.setState({ isAddOpen: false, targetSceneId: undefined });
-
-    createSceneSchedule = async () => {
-        const { targetSceneId, cronExpression } = this.state;
-        if (_.isNil(targetSceneId)) return;
-
-        await ScheduleApiClient.getInstance().create({
-            cronExpression,
-            action: {
-                route: `/api/scene/${targetSceneId}`,
-                httpVerb: "POST",
-                deviceId: targetSceneId,
-                deviceType: "scene",
-                args: {}
-            }
-        });
-
-        this.closeAdd();
-        await this.reload();
-    };
-
-    render() {
-        const { scenes, schedules, isAddOpen, cronExpression } = this.state;
-
-        return (
-            <Page title="Routines" subtitle="Déclenchez plusieurs actions en un clic, et planifiez-les si besoin.">
-                <Stack spacing={1}>
-                    {scenes.map((sc: any) => {
-                        const linked = schedules.filter((s: any) => s.action?.route === `/api/scene/${sc._id}` && s.action?.httpVerb === "POST");
-
-                        return (
-                            <Card key={sc._id} sx={{ m: 0.5 }}>
-                                <CardContent>
-                                    <Stack spacing={1}>
-                                        <Typography variant="subtitle1">{sc.name}</Typography>
-
-                                        <Typography variant="body2" sx={{ opacity: 0.8 }}>
-                                            Programmes associés : {linked.length}
-                                        </Typography>
-
-                                        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
-                                            {linked.map((s: any) => (
-                                                <Chip key={s._id} size="small" label={s.cronExpression} variant="outlined" />
-                                            ))}
-                                        </Stack>
-
-                                        <Stack direction="row" spacing={1}>
-                                            <Button variant="outlined" onClick={() => SceneApiClient.getInstance().run(sc._id)}>
-                                                Lancer
-                                            </Button>
-                                            <Button variant="contained" onClick={() => this.openAdd(sc._id)}>
-                                                Ajouter un programme
-                                            </Button>
-                                        </Stack>
-                                    </Stack>
-                                </CardContent>
-                            </Card>
-                        );
-                    })}
-                </Stack>
-
-                <Dialog open={isAddOpen} onClose={this.closeAdd} maxWidth="sm" fullWidth>
-                    <DialogTitle>Ajouter un programme</DialogTitle>
-                    <DialogContent>
-                        <TextField
-                            label="Expression CRON"
-                            value={cronExpression}
-                            onChange={(e) => this.setState({ cronExpression: e.target.value })}
-                            helperText="Exemple: 0 20 * * *"
-                            fullWidth
-                            sx={{ mt: 1 }}
-                        />
-                    </DialogContent>
-                    <DialogActions>
-                        <Button onClick={this.closeAdd}>Annuler</Button>
-                        <Button variant="contained" onClick={this.createSceneSchedule}>
-                            Créer
-                        </Button>
-                    </DialogActions>
-                </Dialog>
-            </Page>
-        );
-    }
+            {editing && (
+                <ResourceEditorDialog
+                    open
+                    resource={{ path: "scene", id: editing._id, name: editing.name }}
+                    title="Modifier la routine"
+                    onClose={() => setEditing(null)}
+                />
+            )}
+        </Page>
+    );
 }
