@@ -1,10 +1,13 @@
 import { MiioClient } from "../miio/MiioClient";
+import { MiioTransport, RobotLink } from "./RobotLink";
 import { MIOT_VACUUMS, MiotVacuum } from "./MiotVacuum";
 import { RoborockVacuum } from "./RoborockVacuum";
 import { VacuumDriver } from "./types";
 
 export * from "./types";
 export { MIOT_VACUUMS } from "./MiotVacuum";
+export { onTokenRenewed } from "./RobotLink";
+export type { MiioTransport } from "./RobotLink";
 
 /** A robot that Helix does not know how to drive (yet). */
 export class UnsupportedVacuumError extends Error {
@@ -27,14 +30,14 @@ const isRoborockModel = (model: string) => /^(rockrobo|roborock)\.vacuum\./.test
 export const SUPPORTED_MODELS = (roborockModels: string[]) => ["default", ...Object.keys(MIOT_VACUUMS), ...roborockModels.filter((m) => m !== "default")];
 
 /** The driver of a model. */
-export function driverFor(client: MiioClient, model: string): VacuumDriver {
+export function driverFor(client: MiioTransport, model: string): VacuumDriver {
     const miot = MIOT_VACUUMS[model];
     if (miot) return new MiotVacuum(client, model, miot);
     if (isRoborockModel(model)) return new RoborockVacuum(client, model);
     throw new UnsupportedVacuumError(model);
 }
 
-interface Connection { key: string; client: MiioClient; model?: Promise<string>; info?: any }
+interface Connection { key: string; client: RobotLink; model?: Promise<string>; info?: any }
 
 const connections = new Map<string, Connection>();
 
@@ -43,7 +46,8 @@ function connectionOf(id: string, config: VacuumConfig): Connection {
     const key = `${config.ip}|${config.token}`;
     let connection = connections.get(id);
     if (!connection || connection.key !== key) {
-        connection = { key, client: new MiioClient(config.ip, config.token) };
+        // On the local network, and through the Xiaomi cloud when needed (see RobotLink).
+        connection = { key, client: new RobotLink(new MiioClient(config.ip, config.token), id, config.token, config.ip) };
         connections.set(id, connection);
     }
     return connection;
@@ -71,7 +75,7 @@ export async function vacuumDriver(id: string, config: VacuumConfig): Promise<Va
     return driverFor(connection.client, await connection.model);
 }
 
-/** The raw miIO client, for the commands Helix does not know. */
-export function vacuumClient(id: string, config: VacuumConfig): MiioClient {
+/** The raw miIO link, for the commands Helix does not know. */
+export function vacuumClient(id: string, config: VacuumConfig): MiioTransport {
     return connectionOf(id, config).client;
 }

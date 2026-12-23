@@ -7,6 +7,7 @@ import { log } from "./lib/logger";
 import CRONManager from "./lib/api/CRONManager";
 import { startEventRetention } from "./lib/api/EventRetention";
 import { resumePowerfulRuns } from "./api/air/daikin/powerful";
+import { restoreSession } from "./lib/xiaomi/cloud/session";
 
 async function start(): Promise<void> {
     const scopeBoot = "BOOT";
@@ -33,6 +34,9 @@ async function start(): Promise<void> {
 
     // Mongo
     await DatabaseInstance.getInstance().connect();
+
+    // The Xiaomi session saved before the restart (encrypted), if any.
+    await restoreSession();
 
     // Events older than the retention (1 month) are deleted now, then every hour.
     startEventRetention();

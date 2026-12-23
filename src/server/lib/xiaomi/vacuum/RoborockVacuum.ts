@@ -1,5 +1,5 @@
 import Models from "../models";
-import { MiioClient } from "../miio/MiioClient";
+import { MiioTransport } from "./RobotLink";
 import { FanSpeed, MapSource, VacuumAction, VacuumActivity, VacuumDriver, VacuumStatus } from "./types";
 
 /**
@@ -59,7 +59,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export class RoborockVacuum implements VacuumDriver {
     private readonly speeds: FanSpeed[];
 
-    constructor(private readonly client: MiioClient, readonly model: string) {
+    constructor(private readonly client: MiioTransport, readonly model: string) {
         this.speeds = speedsOf(model);
     }
 

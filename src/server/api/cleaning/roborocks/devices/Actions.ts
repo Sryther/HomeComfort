@@ -5,11 +5,11 @@ import Roborock, { RoborockDocument } from "../../../../data/models/cleaning/rob
 import { log } from "../../../../lib/logger";
 import { MiioError, MiioTimeoutError, MiioTokenError } from "../../../../lib/xiaomi/miio/MiioClient";
 import {
-    UnsupportedVacuumError, VACUUM_ACTIONS, VacuumAction, VacuumDriver, vacuumClient, vacuumDriver, vacuumInfo,
+    onTokenRenewed, UnsupportedVacuumError, VACUUM_ACTIONS, VacuumAction, VacuumDriver, vacuumClient, vacuumDriver, vacuumInfo,
 } from "../../../../lib/xiaomi/vacuum";
 import { EncryptedMapError, RobotNotInAccountError, robotMap, UndecryptableMapError } from "../../../../lib/xiaomi/vacuum/map";
 import ConfigurationHistory from "../../../../lib/api/ConfigurationHistory";
-import { cloud, cloudDevices, NotSignedInError } from "../../../../lib/xiaomi/cloud/session";
+import { cloud, cloudDevices, NotSignedInError, syncSession } from "../../../../lib/xiaomi/cloud/session";
 
 /**
  * Robot vacuums (Xiaomi, Roborock): state and control, whatever the protocol
@@ -29,6 +29,17 @@ const LEGACY_ACTIONS: { [name: string]: VacuumAction } = {
     find_me: "locate",
 };
 
+// A robot that refused its token: the new one, taken from the Xiaomi account, is saved
+// like an edit (the previous configuration can be restored).
+onTokenRenewed(async (robotId, token) => {
+    const robot = await Roborock.findById(robotId);
+    if (!robot || robot.token === token) return;
+    await ConfigurationHistory.record(Roborock, robotId, ConfigurationHistory.snapshotOf(robot));
+    robot.token = token;
+    await robot.save();
+    log.info(SCOPE, `${robot.name}: token renewed from the Xiaomi account`);
+});
+
 type RobotHandler = (robot: RoborockDocument, req: Request, res: Response) => Promise<Response>;
 
 /** Finds the robot, runs the handler, and turns the errors into HTTP answers. */
@@ -36,6 +47,8 @@ const withRobot = (handler: RobotHandler) => async (req: Request, res: Response,
     let robot: RoborockDocument | null = null;
     try {
         robot = await Roborock.findById(req.params.id);
+        // The Xiaomi session saved by another instance of the server, if any.
+        await syncSession();
         if (!robot) return res.sendStatus(404);
         return await handler(robot, req, res);
     } catch (error: any) {

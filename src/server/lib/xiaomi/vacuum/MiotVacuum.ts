@@ -1,4 +1,4 @@
-import { MiioClient } from "../miio/MiioClient";
+import { MiioTransport } from "./RobotLink";
 import { FanSpeed, MapSource, VacuumAction, VacuumActivity, VacuumDriver, VacuumStatus } from "./types";
 
 /**
@@ -148,7 +148,7 @@ export function parseFaultIds(value: unknown): number[] | undefined {
 interface PropertyResult { siid: number; piid: number; code: number; value?: unknown }
 
 export class MiotVacuum implements VacuumDriver {
-    constructor(private readonly client: MiioClient, readonly model: string, private readonly spec: MiotVacuumSpec) {}
+    constructor(private readonly client: MiioTransport, readonly model: string, private readonly spec: MiotVacuumSpec) {}
 
     fanSpeeds(): FanSpeed[] {
         return this.spec.fanSpeeds;

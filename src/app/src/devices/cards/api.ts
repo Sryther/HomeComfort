@@ -80,12 +80,22 @@ export interface CloudVacuum {
 export type QrLogin = { id: string; image: string; expiresAt: string };
 export type QrStatus = "pending" | "connected" | "expired" | "failed";
 
+/** The connection of Helix to the Xiaomi account. */
+export interface XiaomiSessionInfo {
+    connected: boolean;
+    since?: string;
+    /** Renewed by the server without the password. */
+    renewable?: boolean;
+    /** Kept, encrypted, between the restarts of the server (HELIX_SECRET set). */
+    persistent?: boolean;
+}
+
 /**
  * Sign-in to the Xiaomi account: the identifiers only go through the Helix
- * server to Xiaomi, which keeps the session in memory only.
+ * server to Xiaomi and are never kept; the server keeps the session.
  */
 export const xiaomiApi = {
-    session: async (): Promise<{ connected: boolean; since?: string }> => (await api().get("/xiaomi/cloud/session")).data,
+    session: async (): Promise<XiaomiSessionInfo> => (await api().get("/xiaomi/cloud/session")).data,
     login: async (username: string, password: string) => (await api().post("/xiaomi/cloud/login", { username, password }, { timeout: 30000 })).data,
     loginWithCode: async (url: string, code: string) => (await api().post("/xiaomi/cloud/login/code", { url, code }, { timeout: 30000 })).data,
     startQr: async (): Promise<QrLogin> => (await api().post("/xiaomi/cloud/login/qr")).data,

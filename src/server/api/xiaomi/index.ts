@@ -4,14 +4,15 @@ import { Request, Response } from "express";
 import { describe, describeRouter } from "../../lib/api/openapi";
 import { log } from "../../lib/logger";
 import { CloudLoginError, TwoFactorRequiredError, XiaomiCloud } from "../../lib/xiaomi/cloud/XiaomiCloud";
-import { cancelQrLogin, clearSession, cloudDevices, NotSignedInError, qrLogin, sessionInfo, setSession, startQrLogin } from "../../lib/xiaomi/cloud/session";
+import { cancelQrLogin, clearSession, cloudDevices, NotSignedInError, qrLogin, sessionInfo, setSession, startQrLogin, syncSession } from "../../lib/xiaomi/cloud/session";
 import { MIOT_VACUUMS } from "../../lib/xiaomi/vacuum";
 
 /**
  * Sign-in to the Xiaomi account (Mi Home / Xiaomi Home), to read the tokens of
  * the devices and the robot maps. The identifiers are only sent to Xiaomi:
  * they are not stored, not logged and not recorded in the history (see the
- * save-events middleware); the session is kept in memory only.
+ * save-events middleware). The session is kept in memory and, encrypted, in
+ * the database when the server has a secret (see lib/xiaomi/cloud/session).
  */
 
 const SCOPE = "XIAOMI";
@@ -26,21 +27,25 @@ const failure = (res: Response, error: any) => {
     return res.status(502).json({ message: `Erreur des serveurs Xiaomi : ${error?.message ?? error}` });
 };
 
-router.get("/session", describe((_req: Request, res: Response) => res.status(200).json(sessionInfo()), {
-    summary: "Whether Helix is signed in to the Xiaomi account (session kept in memory only)",
+router.get("/session", describe(async (_req: Request, res: Response) => {
+    await syncSession();
+    return res.status(200).json(sessionInfo());
+}, {
+    summary: "Whether Helix is signed in to the Xiaomi account",
+    responses: { "200": { description: "`{ connected, since?, renewable? (renewed without the password), persistent (kept between restarts) }`" } },
 }));
 
-router.delete("/session", describe((_req: Request, res: Response) => {
-    clearSession();
+router.delete("/session", describe(async (_req: Request, res: Response) => {
+    await clearSession();
     return res.status(200).json(sessionInfo());
-}, { summary: "Sign out of the Xiaomi account" }));
+}, { summary: "Sign out of the Xiaomi account (erases the saved session)" }));
 
 router.post("/login", describe(async (req: Request, res: Response) => {
     const username = String(req.body?.username ?? "").trim();
     const password = String(req.body?.password ?? "");
     if (!username || !password) return res.status(400).json({ message: "Saisissez l’identifiant et le mot de passe du compte Xiaomi." });
     try {
-        setSession(await new XiaomiCloud().login(username, password));
+        await setSession(await new XiaomiCloud().login(username, password));
         return res.status(200).json(sessionInfo());
     } catch (error) {
         return failure(res, error);
@@ -57,7 +62,7 @@ router.post("/login/code", describe(async (req: Request, res: Response) => {
     if (!url || !code) return res.status(400).json({ message: "Saisissez le code reçu." });
     try {
         if (new URL(url).protocol !== "https:" && !process.env.XIAOMI_ACCOUNT_URL) return res.status(400).json({ message: "Lien de vérification inattendu." });
-        setSession(await new XiaomiCloud().loginWithCode(url, code));
+        await setSession(await new XiaomiCloud().loginWithCode(url, code));
         return res.status(200).json(sessionInfo());
     } catch (error) {
         return failure(res, error);
