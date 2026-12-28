@@ -256,12 +256,15 @@ One connection at a time per projector: Helix waits for its own, and tries again
 A power command answers within 4 seconds (the projector only acknowledges once warmed up or cooled down);
 meanwhile the state says `warming` or `cooling`. The inputs are read from the projector (`SOURCELIST?`).
 
-On the projector (to check against its guide):
-- network settings: command communication allowed over the network (on recent models, "Command
-  communication": *Compatible*, as Helix does not use the Digest-authenticated API);
-- standby: network kept on (« Mode veille : Communication activée »), else it cannot be turned on by Helix;
-- `password`: only if the projector asks for one (status "password required"); it is stored as it is in
+On the projector (EH-QS100 user's guide):
+- Network > Network Settings > Projector Control > **Command Communication: Compatible**: commands with the
+  **Monitor Password** in plain text (16 letters or digits at most). *Protected* uses another authentication,
+  that Helix does not speak. The Monitor Password is set once in Epson Web Control (the projector's address
+  in a browser, user `EPSONWEB`, the Web Control Password); give it in `password`. It is stored as it is in
   the database, like the other device settings.
+- Operation > **Standby Mode: Communication On**, else the projector cannot be turned on over the network.
+- Its inputs: HDMI1, HDMI2 and USB (Content Playback), read from the projector. The projector also speaks
+  PJLink Class 2 (port 4352, PJLink Password): not used by Helix, ESC/VP21 gives more (state, inputs, faults).
 
 ### Daikin air conditioners
 

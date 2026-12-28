@@ -169,9 +169,9 @@ function openAndRun<T>(target: EscVpNetTarget, work: (send: Send) => Promise<T>,
                 if (status !== 0x20) {
                     const failure: EscVpNetFailure = status === 0x41 || status === 0x43 ? "password" : status === 0x53 ? "busy" : "refused";
                     const hint = status === 0x41
-                        ? " Renseignez le mot de passe de contrôle du projecteur dans Helix."
-                        : status === 0x43 ? " Vérifiez le mot de passe de contrôle enregistré dans Helix."
-                        : failure === "busy" ? " Fermez l’autre application qui le pilote et réessayez." : " Vérifiez que la communication par commandes est permise dans les réglages réseau du projecteur.";
+                        ? " Renseignez son « Monitor Password » dans Helix (il se définit dans Epson Web Control)."
+                        : status === 0x43 ? " Vérifiez le « Monitor Password » enregistré dans Helix, et que « Communication par commandes » est sur « Compatible » dans les réglages réseau du projecteur."
+                        : failure === "busy" ? " Fermez l’autre application qui le pilote et réessayez." : " Vérifiez que « Communication par commandes » est sur « Compatible » dans les réglages réseau du projecteur.";
                     throw new EscVpNetError(failure, `« ${target.name} » refuse la connexion : ${STATUS[status] ?? `état 0x${status.toString(16)}`}.${hint}`, failure === "password" ? 401 : 502);
                 }
                 const result = await work(send);

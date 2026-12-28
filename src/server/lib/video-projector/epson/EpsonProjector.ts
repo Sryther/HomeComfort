@@ -41,8 +41,12 @@ export interface EpsonSettings {
 
 /**
  * Epson projectors, driven over the network by ESC/VP21 commands (ESC/VP.net).
- * In standby, the projector must keep its network on (« Mode veille :
- * Communication activée ») to be turned on by Helix; it then answers `PWR?`
+ * On the projector (EH-QS100 user's guide, Network > Network Settings >
+ * Projector Control): "Command Communication" set to *Compatible*, which
+ * authenticates with the "Monitor Password" in plain text (*Protected* uses
+ * another authentication); the Monitor Password must be set once in Epson
+ * Web Control. In standby, "Standby Mode: Communication On" (Operation menu)
+ * keeps the network on, so that Helix can turn it on; it then answers `PWR?`
  * and `ERR?` only.
  */
 export abstract class EpsonProjector extends VideoProjector {

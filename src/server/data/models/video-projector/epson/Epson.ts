@@ -28,8 +28,8 @@ const EpsonProjectorModel = new Schema<EpsonProjectorDocument>({
         default: 3629,
     },
     password: {
-        title: "Mot de passe de contrôle",
-        description: "Seulement si le projecteur en demande un pour les commandes réseau (16 caractères au plus).",
+        title: "Mot de passe de contrôle (Monitor Password)",
+        description: "Le « Monitor Password » du projecteur (16 lettres ou chiffres au plus), défini dans Epson Web Control. Sur le projecteur, réglez aussi Réseau > Paramètres réseau > Contrôle projecteur > Communication par commandes sur « Compatible ».",
         type: String,
         maxLength: 16,
         format: "password",
