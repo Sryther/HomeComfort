@@ -20,8 +20,55 @@ Requires Node.js 22+ and MongoDB 4.2+ (Mongoose 9). Configuration is read from t
 environment (or a `.env` file): `DATABASE_URI`, `DATABASE_PORT`, `DATABASE_DBNAME`,
 `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_AUTH`, `API_HOSTNAME`, `API_PORT`, and `HELIX_SECRET`
 (16 characters at least, e.g. `openssl rand -base64 32`): the key of the Xiaomi session saved in the
-database. Without it, the session is kept in memory only and lost at each restart. Changing it asks for
-a new sign-in.
+database, and of the Web Push keys. Without it, the session is kept in memory only and lost at each
+restart, and the phones get no notification when the app is closed. Changing it asks for a new sign-in,
+and the phones must turn the notifications on again.
+
+Optional: `LOG_LEVEL` (`DEBUG`, `INFO`, `WARN`, `ERROR`; `INFO` by default), and `VAPID_PUBLIC_KEY`,
+`VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` to give the Web Push keys yourself.
+
+### Journal and errors
+
+Everything goes through `lib/logger.ts`: one line per entry
+(`2026-12-28T19:52:16Z [INFO] [SCOPE] message`), the stack of an error on the next lines, `WARN` and
+`ERROR` on stderr. Each request answered is one `HTTP` line; the reads that went well are `DEBUG` only.
+
+An error answered to the app is `{ message, ref, fields? }`: `message` says in French what could not be
+done and why (the device does not answer, the serial port is unreachable, the database is down, a field is
+invalid: `fields` gives the message of each). The technical detail only goes to the journal, under the
+same `ref`. Use `sendError(res, scope, error, "Impossible de …")` from `lib/api/errors.ts` in a route,
+and `notFound`, `badRequest` or `reply` for the expected answers.
+
+### Live states (Server-Sent Events)
+
+`GET /api/live?topics=<route>,<route>…` streams the states of the devices: a topic is the GET route that
+gives a state (`/air/daikin/<id>/information`, `/light/hue/bridge/<b>/light/<id>/state`,
+`/network/endpoints/<id>/alive`, `/video-projector/viewsonic/<id>/state`,
+`/projection-screen/lumene/<id>/position`, `/cleaning/roborocks/devices/<id>/capabilities/state` and
+`…/map?live=true`). While a screen follows a topic, the server reads it itself (through its own API,
+every 5 or 10 seconds, less and less often when the device does not answer) and sends
+`event: state` `{ topic, ok, status, data | message, at }` only when it changed. After an action on a
+device (any request but a GET, answered without error), its topics are read again at once, so every
+screen sees the change. The stream also carries `event: notification`.
+
+The app opens one stream for all its cards and closes it while the page is hidden; when the stream can't
+be opened (an older server, a proxy that buffers it), the cards read their state themselves.
+
+### Notifications
+
+The end of a cleaning (the robot back on its base, with no resume planned) and each new error of a robot
+vacuum are notified. Every reading of a robot's state is looked at, and the server reads the robots that
+nobody reads (every 20 s while they clean or come back, every minute otherwise). The last state seen is
+kept in `vacuumwatch`, and each notification is claimed there first: it is sent once, after a restart or
+with several instances of the server.
+
+- `GET /api/notifications`: the latest ones (kept 30 days in `notifications`).
+- Sent to the screens connected (live stream) and to the subscribed browsers (Web Push): the server makes
+  its VAPID keys once (`serverkeys`, the private key encrypted with `HELIX_SECRET`).
+  `GET /api/notifications/push` gives the public key; `POST|GET /api/notifications/push/subscriptions`,
+  `DELETE …/:id` and `POST …/:id/test` manage the browsers. These requests are not written to the history.
+- A phone needs the app opened in HTTPS with a certificate it trusts (the self-signed certificate of
+  `distribution/` must be installed on it), and, on iPhone, Helix added to the home screen.
 
 ### API documentation
 
@@ -179,7 +226,12 @@ command given with the screen's own remote is not seen.
 
 The units are reached through the local HTTP API of their Wi-Fi adapter (BRP069…), with
 [daikin-controller](https://www.npmjs.com/package/daikin-controller) 2.x. One connection is kept per
-address, without polling; the consumption readings are read at most every 10 minutes.
+address, without polling.
+
+- `GET /api/air/daikin/:id/consumption`: the electricity used, in kWh, as the adapter counts it (read at
+  most every 10 minutes): `days` (the last 7, today last), `hours` (today and yesterday hour by hour,
+  heating and cooling apart, recent adapters only), `months` (this year and the previous one) and
+  `todayRuntime` (minutes). Shown in the details of the card.
 
 - `POST /api/air/daikin/:id/set-values`: power, mode, target temperature and humidity, fan; or a special
   mode with `specialMode` (`ECONO`, `STREAMER`, `POWERFUL`) and `specialModeActive` (`true` by default).

@@ -133,7 +133,9 @@ class LiveClient {
             // The browser tries again by itself (retry: 3 s), unless the server refused the stream.
             if (source.readyState === EventSource.CLOSED || !this.everOpened) {
                 this.failures++;
-                if (this.failures >= MAX_FAILURES && !this.everOpened) {
+                // Refused at once (404 of an older server): no need to wait to read by themselves.
+                const refused = source.readyState === EventSource.CLOSED && !this.everOpened;
+                if ((refused || this.failures >= MAX_FAILURES) && !this.everOpened) {
                     // An older server, or a proxy that does not let the stream through.
                     this.close();
                     this.setAvailable(false);
