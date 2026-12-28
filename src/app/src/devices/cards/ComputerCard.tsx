@@ -12,7 +12,7 @@ const STARTING_DURATION_MS = 3 * 60 * 1000;
 
 export default function ComputerCard({ device }: { device: HomeDevice }) {
     const { id, name, data } = device;
-    const { data: alive, reach, refresh } = usePolling(() => computerApi.alive(id));
+    const { data: alive, reach, refresh } = usePolling(() => computerApi.alive(id), 5000, { topic: `/network/endpoints/${id}/alive`, parse: (d) => d === true });
     const { pending, run } = useDeviceAction(name, refresh);
     const [startingSince, setStartingSince] = useState<number | null>(null);
 

@@ -4,6 +4,7 @@ import { Close, Fullscreen, Login, Map as MapIcon, Refresh } from "@mui/icons-ma
 
 import { errorMessage, vacuumApi, VacuumMap as MapData } from "./api";
 import IsoMap from "./map/IsoMap";
+import { live as liveStream } from "../../live/live";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -43,7 +44,7 @@ export default function VacuumMap({ id, name, onSignIn, live = false }: {
         } catch (e: any) {
             const status = e?.response?.status;
             setError({
-                message: status === 404 && typeof e?.response?.data === "string" ? e.response.data : errorMessage(e, "Impossible de lire la carte."),
+                message: errorMessage(e, "Impossible de lire la carte."),
                 signIn: status === 401,
             });
         } finally {
@@ -52,10 +53,24 @@ export default function VacuumMap({ id, name, onSignIn, live = false }: {
         }
     }, [id, live]);
 
-    // Live: read at once, then every 10 seconds while the page is shown.
+    // Live: pushed by the server when the live stream works (one download for
+    // every screen); otherwise read at once, then every 10 seconds while the page is shown.
     const signInNeeded = !!error?.signIn;
+    const [liveAvailable, setLiveAvailable] = useState(() => liveStream.available());
+    useEffect(() => liveStream.onStatus(setLiveAvailable), []);
     useEffect(() => {
-        if (!live || signInNeeded) return;
+        if (!live || signInNeeded || !liveAvailable) return;
+        return liveStream.subscribe(`/cleaning/roborocks/devices/${id}/map?live=true`, (state) => {
+            if (state.ok) {
+                setMap(state.data as MapData);
+                setError(null);
+            } else {
+                setError({ message: state.message ?? "Impossible de lire la carte.", signIn: state.status === 401 });
+            }
+        });
+    }, [id, live, signInNeeded, liveAvailable]);
+    useEffect(() => {
+        if (!live || signInNeeded || liveAvailable) return;
         load();
         const timer = window.setInterval(() => { if (!document.hidden) load(true); }, LIVE_INTERVAL);
         const onShow = () => { if (!document.hidden) load(true); };
@@ -64,7 +79,7 @@ export default function VacuumMap({ id, name, onSignIn, live = false }: {
             window.clearInterval(timer);
             document.removeEventListener("visibilitychange", onShow);
         };
-    }, [live, signInNeeded, load]);
+    }, [live, signInNeeded, liveAvailable, load]);
 
     if (!map?.scene) {
         if (live && !error && map?.format !== "roborock") {

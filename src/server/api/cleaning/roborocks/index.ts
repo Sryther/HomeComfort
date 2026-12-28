@@ -4,6 +4,7 @@ import { Request, Response } from "express";
 import DevicesApi from './devices';
 import { describe, describeRouter } from "../../../lib/api/openapi";
 import { discover } from "../../../lib/xiaomi/miio/MiioClient";
+import { sendError } from "../../../lib/api/errors";
 
 const router = describeRouter(express.Router(), { tag: "Cleaning - Xiaomi robot vacuums" });
 
@@ -14,7 +15,7 @@ router.get('/browse', describe(async (req: Request, res: Response) => {
         const seconds = Math.min(10, Math.max(1, Number(req.query.seconds) || 3));
         return res.status(200).send(await discover(seconds * 1000));
     } catch (e: any) {
-        return res.status(500).send(e?.message ?? String(e));
+        return sendError(res, "MIIO", e, "Impossible de chercher les appareils Xiaomi sur le réseau.");
     }
 }, {
     summary: "Look for the Xiaomi (miIO) devices on the local network",

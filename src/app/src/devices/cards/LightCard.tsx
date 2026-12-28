@@ -16,7 +16,7 @@ const toPercent = (bri: number | undefined): number => Math.max(1, Math.round(((
 
 export default function LightCard({ device }: { device: HomeDevice }) {
     const { id, name, data, bridgeId } = device;
-    const { data: state, setData, reach, refresh } = usePolling(() => lightApi.state(bridgeId!, id));
+    const { data: state, setData, reach, refresh } = usePolling(() => lightApi.state(bridgeId!, id), 5000, { topic: `/light/hue/bridge/${bridgeId}/light/${id}/state` });
     const { pending, run } = useDeviceAction(name, refresh);
     const on = state?.on === true;
     const unreachable = state && state.reachable === false;

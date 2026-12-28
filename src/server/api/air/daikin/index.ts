@@ -30,8 +30,13 @@ router.post("/discover", describe(ActionsAPI.discover, {
     responses: { "200": { description: "Discovered devices" }, "400": { description: "`numberOfDevices` is missing" } },
 }));
 router.get("/:id/information", describe(ActionsAPI.getInformation, {
-    summary: "Read the state of an air conditioner (basic info, control, sensors, model, power consumption)",
+    summary: "Read the state of an air conditioner (basic info, control, sensors, model)",
     responses: { "200": { description: "Device information" }, "404": { description: "Air conditioner not found" } },
+}));
+router.get("/:id/consumption", describe(ActionsAPI.consumption, {
+    summary: "Electricity used by an air conditioner, as its Wi-Fi adapter counts it (read at most every 10 minutes)",
+    description: "`days`: the last 7 days, today last; `hours`: today and yesterday hour by hour, heating and cooling apart (recent adapters only); `months`: this year and the previous one, January first; `todayRuntime`: minutes of operation today. All in kWh; null when the adapter does not give it.",
+    responses: { "200": { description: "`{ unit, days, todayRuntime, hours, months, readAt }`" }, "404": { description: "Air conditioner not found" }, "502": { description: "The unit does not answer" } },
 }));
 describe(ActionsAPI.setValues, {
     summary: "Change the settings of an air conditioner (power, mode, temperature, fan…)",

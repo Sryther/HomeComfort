@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
+
+import { live } from "../../live/live";
 
 /** Whether the device answers. */
 export type Reach = "loading" | "online" | "offline";
@@ -7,20 +9,52 @@ export type Reach = "loading" | "online" | "offline";
 /** Delays before trying again a device that does not answer: 15 s, 30 s, then every minute. */
 const RETRY_DELAYS = [15000, 30000, 60000];
 
+export interface LiveTopic<T> {
+    /** The GET route that gives the state, followed through /api/live (e.g. `/air/daikin/<id>/information`). */
+    topic: string;
+    /** Turns the data received into the state (as the fetcher does); the data as it is when omitted. */
+    parse?: (data: unknown) => T;
+}
+
+/** Whether the live stream of the server can be used (it can stop being, e.g. behind a proxy). */
+function useLiveAvailable(): boolean {
+    const [available, setAvailable] = useState(() => live.available());
+    useEffect(() => live.onStatus(setAvailable), []);
+    return available;
+}
+
 /**
- * Reads the state of a device every `intervalMs` while the page is visible.
- * When the device does not answer, it is shown as offline and asked again
- * later, less and less often.
+ * The state of a device: pushed by the server when `liveTopic` is given and
+ * the live stream works (the server reads the device once for every screen,
+ * and at once after an action), otherwise read every `intervalMs` while the
+ * page is visible. When the device does not answer, it is shown as offline and
+ * asked again later, less and less often.
+ *
+ * `refresh` reads the state now; `updatedAt` is when it was last read.
  */
-export function usePolling<T>(fetcher: () => Promise<T>, intervalMs = 5000) {
-    const [data, setData] = useState<T | undefined>(undefined);
+export function usePolling<T>(fetcher: () => Promise<T>, intervalMs = 5000, liveTopic?: LiveTopic<T>) {
+    const [data, setDataState] = useState<T | undefined>(undefined);
     const [reach, setReach] = useState<Reach>("loading");
+    const [updatedAt, setUpdatedAt] = useState(() => Date.now());
     const failures = useRef(0);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const running = useRef(false);
     const mounted = useRef(true);
     const fetcherRef = useRef(fetcher);
     fetcherRef.current = fetcher;
+    const parseRef = useRef(liveTopic?.parse);
+    parseRef.current = liveTopic?.parse;
+
+    const liveAvailable = useLiveAvailable();
+    const topic = liveTopic?.topic;
+    const useLive = !!topic && liveAvailable;
+    const useLiveRef = useRef(useLive);
+    useLiveRef.current = useLive;
+
+    const setData = useCallback((value: React.SetStateAction<T | undefined>) => {
+        setDataState(value);
+        setUpdatedAt(Date.now());
+    }, []);
 
     const poll = useCallback(async () => {
         clearTimeout(timer.current);
@@ -41,11 +75,30 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs = 5000) {
         } finally {
             running.current = false;
         }
-        if (mounted.current && !document.hidden) timer.current = setTimeout(poll, delay);
-    }, [intervalMs]);
+        // With the live stream, the server reads the device: no timer here.
+        if (mounted.current && !document.hidden && !useLiveRef.current) timer.current = setTimeout(poll, delay);
+    }, [intervalMs, setData]);
 
+    // Live: the states pushed by the server.
+    useEffect(() => {
+        if (!useLive || !topic) return;
+        clearTimeout(timer.current);
+        return live.subscribe(topic, (state) => {
+            if (!mounted.current) return;
+            if (state.ok) {
+                setDataState(parseRef.current ? parseRef.current(state.data) : state.data as T);
+                setUpdatedAt(state.at);
+                setReach("online");
+            } else {
+                setReach("offline");
+            }
+        });
+    }, [useLive, topic]);
+
+    // Without it: read now, then every intervalMs while the page is shown.
     useEffect(() => {
         mounted.current = true;
+        if (useLive) return () => { mounted.current = false; };
         poll();
         // Pause while the page is hidden; read again as soon as it is shown.
         const onVisibility = () => {
@@ -58,9 +111,9 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs = 5000) {
             clearTimeout(timer.current);
             document.removeEventListener("visibilitychange", onVisibility);
         };
-    }, [poll]);
+    }, [poll, useLive]);
 
-    return { data, setData, reach, refresh: poll };
+    return { data, setData, reach, refresh: poll, updatedAt };
 }
 
 interface ActionOptions {

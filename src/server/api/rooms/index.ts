@@ -8,6 +8,7 @@ import Endpoint from "../../data/models/network/Endpoint";
 import Lumene from "../../data/models/projection-screen/lumene/Lumene";
 import ViewSonic from "../../data/models/video-projector/viewsonic/ViewSonic";
 import { describe, describeRouter } from "../../lib/api/openapi";
+import { badRequest, sendError } from "../../lib/api/errors";
 
 const router = describeRouter(Router(), { tag: "Rooms" });
 
@@ -23,8 +24,7 @@ router.get("/", describe(async (req: Request, res: Response) => {
             .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
         return res.status(200).send(rooms);
     } catch (error) {
-        console.error("Couldn't list the rooms", error);
-        return res.status(500).send(error);
+        return sendError(res, "ROOMS", error, "Impossible de lire la liste des pièces.");
     }
 }, {
     summary: "List the rooms given to the devices, sorted by name",
@@ -50,8 +50,7 @@ router.get("/order", describe(async (_req: Request, res: Response) => {
     try {
         return res.status(200).json(orderOf(await HomeOrder.findById(ORDER_ID).lean()));
     } catch (error) {
-        console.error("Couldn't read the order of the home page", error);
-        return res.status(500).send(error);
+        return sendError(res, "ROOMS", error, "Impossible de lire l’ordre de la page Maison.");
     }
 }, {
     summary: "Order of the rooms and devices on the home page",
@@ -65,13 +64,12 @@ router.get("/order", describe(async (_req: Request, res: Response) => {
 router.put("/order", describe(async (req: Request, res: Response) => {
     const rooms = names(req.body?.rooms, true);
     const devices = names(req.body?.devices, false);
-    if (!rooms || !devices) return res.status(400).send(`rooms and devices: lists of names (${MAX_ENTRIES} at most).`);
+    if (!rooms || !devices) return badRequest(res, `L’ordre doit contenir deux listes de noms (rooms, devices), de ${MAX_ENTRIES} éléments au plus.`);
     try {
         const doc = await HomeOrder.findByIdAndUpdate(ORDER_ID, { rooms, devices, updatedAt: new Date() }, { upsert: true, new: true }).lean();
         return res.status(200).json(orderOf(doc));
     } catch (error) {
-        console.error("Couldn't save the order of the home page", error);
-        return res.status(500).send(error);
+        return sendError(res, "ROOMS", error, "Impossible d’enregistrer l’ordre de la page Maison.");
     }
 }, {
     summary: "Save the order of the rooms and devices on the home page",

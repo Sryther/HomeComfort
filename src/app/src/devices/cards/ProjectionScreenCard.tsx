@@ -35,18 +35,13 @@ function useLivePosition(read: ScreenPosition | undefined, readAt: number, onArr
  */
 export default function ProjectionScreenCard({ device }: { device: HomeDevice }) {
     const { id, name, data } = device;
-    const [readAt, setReadAt] = useState(() => Date.now());
-    const { data: read, setData, refresh } = usePolling<ScreenPosition>(async () => {
-        const position = await screenApi.position(id);
-        setReadAt(Date.now());
-        return position;
-    }, 10000);
+    const { data: read, setData, refresh, updatedAt: readAt } = usePolling<ScreenPosition>(
+        () => screenApi.position(id), 10000, { topic: `/projection-screen/lumene/${id}/position` });
     const { pending, run } = useDeviceAction(name);
     const position = useLivePosition(read, readAt, refresh);
 
     const move = (command: Move) => run(command, async () => {
         const next = await (command === "down" ? screenApi.down(id) : command === "up" ? screenApi.up(id) : screenApi.stop(id));
-        setReadAt(Date.now());
         if (next && typeof next === "object") setData(next);
     }, {
         failure: command === "down" ? "descendre la toile" : command === "up" ? "remonter la toile" : "arrêter la toile",

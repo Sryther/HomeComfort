@@ -6,6 +6,8 @@ import DaikinAirConditioner, { DaikinAirConditionerDocument } from "../../../dat
 import { log } from "../../../lib/logger";
 import { addressOf, call, connect, discover as discoverUnits, getControl, setControl, setSpecialMode } from "./client";
 import { DEFAULT_MINUTES, powerfulStatus, startPowerful, stopPowerful } from "./powerful";
+import { badRequest, notFound, reply, sendError } from "../../../lib/api/errors";
+import { consumptionOf } from "./consumption";
 
 /**
  * Daikin air conditioners: state, settings, special modes ("Puissant",
@@ -47,30 +49,26 @@ const formatControl = (control: ControlInfo) => ({
 
 async function findAirConditioner(req: Request, res: Response): Promise<DaikinAirConditionerDocument | null> {
     const ac = await DaikinAirConditioner.findById(req.params.id);
-    if (!ac) res.sendStatus(404);
+    if (!ac) notFound(res, "Climatiseur introuvable.");
     return ac;
 }
 
+/** The unit did not answer (or refused): said to the user, detailed in the journal. */
 const unreachable = (res: Response, ac: DaikinAirConditionerDocument, what: string, error: any) => {
-    log.error(SCOPE, `Couldn't ${what} on ${ac.name} (${addressOf(ac)}): ${error?.message ?? error}`);
-    return res.status(500).send(error?.message ?? String(error));
+    log.warn(SCOPE, `Couldn't ${what} on ${ac.name} (${addressOf(ac)}): ${error?.message ?? error}`);
+    return reply(res, 502, `« ${ac.name} » ne répond pas : vérifiez qu’il est sous tension et connecté au Wi-Fi (${addressOf(ac)}).`);
 };
 
 /** POST /discover: looks for units on the local network. */
 const discover = async (req: Request, res: Response): Promise<Response> => {
     const numberOfDevices = Number(req.body?.numberOfDevices);
-    if (!numberOfDevices) return res.sendStatus(400);
+    if (!numberOfDevices) return badRequest(res, "Indiquez combien de climatiseurs chercher (numberOfDevices).");
     return res.send(await discoverUnits(numberOfDevices));
 };
 
-/** Consumption readings change slowly: they are read at most every 10 minutes. */
-const POWER_CACHE_MS = 10 * 60 * 1000;
-const powerCache = new Map<string, { at: number, week: unknown, year: unknown }>();
-
 /**
  * GET /:id/information: the state of the unit. The model information is read
- * once (when connecting), the consumption at most every 10 minutes: the
- * adapters do not like many requests.
+ * once (when connecting); the consumption is given by GET /:id/consumption.
  */
 const getInformation = async (req: Request, res: Response): Promise<Response> => {
     try {
@@ -82,29 +80,34 @@ const getInformation = async (req: Request, res: Response): Promise<Response> =>
             const acControl = await getControl(daikin);
             const acSensor = await call((cb) => daikin.getACSensorInfo(cb));
 
-            const key = String(ac._id);
-            let power = powerCache.get(key);
-            if (!power || Date.now() - power.at > POWER_CACHE_MS) {
-                const week = await call((cb) => daikin.getACWeekPower(cb)).catch(() => null);
-                const year = await call((cb) => daikin.getACYearPower(cb)).catch(() => null);
-                power = { at: Date.now(), week, year };
-                powerCache.set(key, power);
-            }
 
             return res.status(200).send({
                 commonBasic,
                 acControl: formatControl(acControl),
                 acSensor,
                 acModel: daikin.currentACModelInfo,
-                acWeekPower: power.week,
-                acYearPower: power.year,
                 powerful: await powerfulStatus(ac, acControl),
             });
         } catch (error) {
             return unreachable(res, ac, "read the state", error);
         }
     } catch (error: any) {
-        return res.status(500).send(error?.message ?? error);
+        return sendError(res, SCOPE, error, "La demande au climatiseur a échoué.");
+    }
+};
+
+/** GET /:id/consumption: electricity used (7 days, by hour, by month), read at most every 10 minutes. */
+const consumption = async (req: Request, res: Response): Promise<Response> => {
+    try {
+        const ac = await findAirConditioner(req, res);
+        if (!ac) return res;
+        try {
+            return res.status(200).json(await consumptionOf(ac));
+        } catch (error) {
+            return unreachable(res, ac, "read the consumption", error);
+        }
+    } catch (error: any) {
+        return sendError(res, SCOPE, error, "Impossible de lire la consommation du climatiseur.");
     }
 };
 
@@ -121,7 +124,7 @@ const setValues = async (req: Request, res: Response): Promise<Response> => {
 
         if (!_.isNil(body.specialMode) && body.specialMode !== "") {
             const kind = codeOf(SPECIAL_MODE_KINDS, body.specialMode);
-            if (kind === undefined) return res.status(400).send(`Unknown special mode: ${body.specialMode}`);
+            if (kind === undefined) return badRequest(res, `Mode spécial inconnu : ${body.specialMode}.`);
             const active = body.specialModeActive === undefined ? true : body.specialModeActive === true || body.specialModeActive === 1 || body.specialModeActive === "1" || body.specialModeActive === "true";
             try {
                 if (kind === SpecialModeKind.POWERFUL) {
@@ -141,23 +144,23 @@ const setValues = async (req: Request, res: Response): Promise<Response> => {
         if (!_.isNil(body.power)) values.power = body.power === true || body.power === 1 || body.power === "1" || body.power === "true" || body.power === "ON";
         if (!_.isNil(body.mode)) {
             const mode = codeOf(Mode, body.mode);
-            if (mode === undefined) return res.status(400).send(`Unknown mode: ${body.mode}`);
+            if (mode === undefined) return badRequest(res, `Mode inconnu : ${body.mode}.`);
             values.mode = mode;
         }
         if (!_.isNil(body.targetTemperature)) values.targetTemperature = body.targetTemperature === "M" ? "M" : Number(body.targetTemperature);
         if (!_.isNil(body.targetHumidity)) values.targetHumidity = body.targetHumidity === "AUTO" ? "AUTO" : Number(body.targetHumidity);
         if (!_.isNil(body.fanRate)) {
             const fanRate = codeOf(FanRate, body.fanRate);
-            if (fanRate === undefined) return res.status(400).send(`Unknown fan rate: ${body.fanRate}`);
+            if (fanRate === undefined) return badRequest(res, `Vitesse de ventilation inconnue : ${body.fanRate}.`);
             values.fanRate = fanRate;
         }
         if (!_.isNil(body.fanDirection)) {
             const fanDirection = codeOf(FanDirection, body.fanDirection);
-            if (fanDirection === undefined) return res.status(400).send(`Unknown fan direction: ${body.fanDirection}`);
+            if (fanDirection === undefined) return badRequest(res, `Orientation du flux inconnue : ${body.fanDirection}.`);
             values.fanDirection = fanDirection;
         }
-        if (Number.isNaN(values.targetTemperature) || Number.isNaN(values.targetHumidity)) return res.status(400).send("Invalid number.");
-        if (_.isEmpty(values)) return res.status(400).send("No values given.");
+        if (Number.isNaN(values.targetTemperature) || Number.isNaN(values.targetHumidity)) return badRequest(res, "La température ou l’humidité demandée n’est pas un nombre.");
+        if (_.isEmpty(values)) return badRequest(res, "Aucun réglage à changer.");
 
         try {
             const daikin = await connect(ac);
@@ -167,7 +170,7 @@ const setValues = async (req: Request, res: Response): Promise<Response> => {
             return unreachable(res, ac, "change the settings", error);
         }
     } catch (error: any) {
-        return res.status(500).send(error?.message ?? error);
+        return sendError(res, SCOPE, error, "La demande au climatiseur a échoué.");
     }
 };
 
@@ -188,7 +191,7 @@ const powerful = async (req: Request, res: Response): Promise<Response> => {
             return unreachable(res, ac, "change the powerful mode", error);
         }
     } catch (error: any) {
-        return res.status(500).send(error?.message ?? error);
+        return sendError(res, SCOPE, error, "La demande au climatiseur a échoué.");
     }
 };
 
@@ -210,8 +213,8 @@ const enableLEDs = async (req: Request, res: Response): Promise<Response> => {
             return unreachable(res, ac, "change the adapter LED", error);
         }
     } catch (error: any) {
-        return res.status(500).send(error?.message ?? error);
+        return sendError(res, SCOPE, error, "La demande au climatiseur a échoué.");
     }
 };
 
-export default { setValues, discover, getInformation, enableLEDs, powerful };
+export default { setValues, discover, getInformation, consumption, enableLEDs, powerful };

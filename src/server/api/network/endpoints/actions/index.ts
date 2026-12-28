@@ -3,6 +3,10 @@ import ping from 'ping';
 import {Request, Response, NextFunction} from "express";
 
 import Endpoint from "../../../../data/models/network/Endpoint";
+import { notFound, sendError } from "../../../../lib/api/errors";
+import { log } from "../../../../lib/logger";
+
+const SCOPE = "NETWORK";
 
 /**
  * Sends a Wake-on-LAN (WoL) magic packet to a specified endpoint.
@@ -39,19 +43,18 @@ const wake = async (req: Request, res: Response, next: NextFunction): Promise<Re
                 port = endpoint.port
             }
 
-            console.log(`Waking up endpoint with a magic packet using address ${address}, port ${port}.`);
+            log.info(SCOPE, `Waking up ${endpoint.name ?? endpoint._id} with a magic packet using address ${address}, port ${port}.`);
 
             try {
                 const result = await wol.wake(endpoint.mac, {address, port});
                 return res.status(200).send(result);
             } catch (error: any) {
-                console.error(error);
-                return res.status(500).send(error.message);
+                return sendError(res, SCOPE, error, "Impossible d’envoyer le paquet de réveil.");
             }
         }
-        return res.sendStatus(404);
+        return notFound(res, "Équipement réseau introuvable.");
     } catch (error: any) {
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de réveiller cet équipement.");
     }
 };
 
@@ -86,11 +89,10 @@ const isAlive = async (req: Request, res: Response, next: NextFunction): Promise
             const result = await ping.promise.probe(address);
             return res.status(200).send(result.alive);
         }
-        return res.sendStatus(404);
+        return notFound(res, "Équipement réseau introuvable.");
     }
     catch(error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de vérifier si cet équipement est allumé.");
     }
 }
 

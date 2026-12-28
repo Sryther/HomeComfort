@@ -26,7 +26,7 @@ const addSchedule = async (deviceType: string | undefined, deviceId: Types.Objec
         delete schedule.action.args;
     }
 
-    console.log(`Saving schedule for device ${schedule.action.deviceId} (${schedule.action.deviceType}): ${schedule.action.description}.`);
+    log.info("CRON", `Saving schedule for device ${schedule.action.deviceId} (${schedule.action.deviceType}): ${schedule.action.description}.`);
 
     await schedule.save();
 
@@ -36,7 +36,7 @@ const addSchedule = async (deviceType: string | undefined, deviceId: Types.Objec
 const removeSchedule = async (id: string): Promise<boolean> => {
     const schedule = await Schedule.findById(id);
     if (schedule) {
-        console.log(`Deleting schedule ${schedule._id} for device ${schedule.action.deviceId} (${schedule.action.deviceType}): ${schedule.action.description}.`);
+        log.info("CRON", `Deleting schedule ${schedule._id} for device ${schedule.action.deviceId} (${schedule.action.deviceType}): ${schedule.action.description}.`);
         await schedule.deleteOne();
         return true;
     }
@@ -52,10 +52,6 @@ export default class CRONManager {
 
     static async launchJobs() {
         const schedules = await Schedule.find();
-
-        if (schedules.length === 0) {
-            console.log("No scheduled task found.");
-        }
 
         log.info("CRON", `Found ${schedules.length} schedules`);
 
@@ -100,7 +96,7 @@ export default class CRONManager {
 
     static async runAction(action: ActionDocument) {
         try {
-            console.log(`Invoking route ${action.httpVerb} ${action.route} with arguments: ${JSON.stringify(action.args)}`);
+            log.debug("CRON", `Invoking route ${action.httpVerb} ${action.route} with arguments: ${JSON.stringify(action.args)}`);
 
             const verb: Method = action.httpVerb as unknown as Method;
 
@@ -176,7 +172,7 @@ export default class CRONManager {
 
             return schedule;
         } catch (error) {
-            console.error(`Couldn't save schedule for ${deviceType} ${deviceId} with CRON expression '${cronExpression}'`, error);
+            log.error("CRON", `Couldn't save schedule for ${deviceType} ${deviceId} with CRON expression '${cronExpression}'`, error);
             throw error;
         }
     }
@@ -196,7 +192,7 @@ export default class CRONManager {
             }
             return false;
         } catch (e) {
-            console.error(`Couldn't remove schedule ${id}`, e);
+            log.error("CRON", `Couldn't remove schedule ${id}`, e);
             return false;
         }
     }

@@ -2,6 +2,7 @@ import { Request, Response, NextFunction, Router } from "express";
 import Event from "../../data/models/event/Event";
 import { describe, describeRouter } from "../../lib/api/openapi";
 import { RETENTION, retentionStart } from "../../lib/api/EventRetention";
+import { sendError } from "../../lib/api/errors";
 
 const router = describeRouter(Router(), { tag: "Events" });
 
@@ -19,8 +20,7 @@ router.get("/latest", describe(async (req: Request, res: Response, next: NextFun
 
         return res.status(200).send(events);
     } catch (error) {
-        console.error("Couldn't retrieve latest events", error);
-        return res.status(500).send(error);
+        return sendError(res, "HISTORY", error, "Impossible de lire l’historique.");
     }
 }, {
     summary: `List the latest events (actions received by the server), newest first; events are kept ${RETENTION.amount} ${RETENTION.unit}`,
@@ -35,8 +35,7 @@ router.delete("/", describe(async (req: Request, res: Response, next: NextFuncti
         const { deletedCount } = await Event.deleteMany({});
         return res.status(200).send({ deleted: deletedCount });
     } catch (error) {
-        console.error("Couldn't delete the events", error);
-        return res.status(500).send(error);
+        return sendError(res, "HISTORY", error, "Impossible d’effacer l’historique.");
     }
 }, {
     summary: "Delete every event (clears the history)",

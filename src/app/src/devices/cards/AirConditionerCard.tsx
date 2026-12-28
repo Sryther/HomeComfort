@@ -8,6 +8,7 @@ import DeviceCard, { SettingsSection } from "./DeviceCard";
 import { airApi } from "./api";
 import { useDebouncedSender, useDeviceAction, usePolling } from "./hooks";
 import { formatNumber } from "./format";
+import AirConsumption from "./AirConsumption";
 
 const MODES: Array<{ value: string; label: string; icon: React.ReactElement }> = [
     { value: "HOT", label: "Chauffage", icon: <LocalFireDepartment /> },
@@ -66,7 +67,7 @@ function useNow(active: boolean): number {
 
 export default function AirConditionerCard({ device }: { device: HomeDevice }) {
     const { id, name, data } = device;
-    const { data: info, setData, reach, refresh } = usePolling(() => airApi.information(id));
+    const { data: info, setData, reach, refresh } = usePolling(() => airApi.information(id), 5000, { topic: `/air/daikin/${id}/information` });
     const { pending, run } = useDeviceAction(name, refresh);
     const control = info?.acControl ?? {};
     const sensor = info?.acSensor ?? {};
@@ -197,6 +198,9 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                 information: [["Adresse IPv4", data.ip4], ["Adresse IPv6", data.ip6]],
                 settings: info && (
                     <>
+                        <SettingsSection title="Consommation">
+                            <AirConsumption id={id} />
+                        </SettingsSection>
                         <SettingsSection title="Mode">
                             <ToggleButtonGroup
                                 color="primary"

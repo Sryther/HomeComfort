@@ -3,6 +3,10 @@ import CRUDRouting from "../../lib/api/CRUDRouting";
 import CRONManager from "../../lib/api/CRONManager";
 import Schedule from "../../data/models/schedule/Schedule";
 import { describe, describeRouter } from "../../lib/api/openapi";
+import { notFound, sendError } from "../../lib/api/errors";
+import { log } from "../../lib/logger";
+
+const SCOPE = "SCHEDULE";
 
 const crud = new CRUDRouting.CRUDRouter<typeof Schedule>(Schedule);
 const router = describeRouter(express.Router(), { tag: "Schedules" });
@@ -17,8 +21,7 @@ router.get("/devices/:deviceType/:deviceId", describe(async (req: Request, res: 
 
         return res.status(200).send(schedules);
     } catch(error) {
-        console.error(`Couldn't retrieve schedules for device ${deviceId} (${deviceType})`, error);
-        return res.status(500).send(error);
+        return sendError(res, SCOPE, error, "Impossible de lire les plannings de cet équipement.");
     }
 }, {
     summary: "List the schedules of a device",
@@ -32,11 +35,10 @@ router.post("/", describe(async (req: Request, res: Response) => {
     try {
         const schedule = await Schedule.create(req.body);
         CRONManager.register(schedule);
-        console.log(`Created and scheduled job id=${schedule._id} cron="${schedule.cronExpression}"`);
+        log.info(SCOPE, `Created and scheduled job id=${schedule._id} cron="${schedule.cronExpression}"`);
         return res.status(201).send(schedule);
     } catch (error: any) {
-        console.error("Couldn't create schedule", error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de créer ce planning.", Schedule.schema);
     }
 }, {
     summary: "Create a schedule and start it",
@@ -50,8 +52,7 @@ router.delete("/:id", describe(async (req: Request, res: Response) => {
         await CRONManager.removeJob(req.params.id as string);
         return res.sendStatus(200);
     } catch (error: any) {
-        console.error(`Couldn't remove schedule ${req.params.id}`, error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de supprimer ce planning.");
     }
 }, { summary: "Stop and delete a schedule" }));
 
@@ -66,8 +67,7 @@ router.get("/", describe(async (req: Request, res: Response) => {
         const schedules = await Schedule.find();
         return res.status(200).send(schedules.map(withNextRun));
     } catch (error: any) {
-        console.error("Couldn't list schedules", error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de lire les plannings.");
     }
 }, {
     summary: "List the schedules, with their next run (`nextRun`, null when paused)",
@@ -78,15 +78,14 @@ router.get("/", describe(async (req: Request, res: Response) => {
 router.put("/:id", describe(async (req: Request, res: Response) => {
     try {
         const schedule = await Schedule.findById(req.params.id);
-        if (!schedule) return res.sendStatus(404);
+        if (!schedule) return notFound(res, "Planning introuvable.");
         const { _id, __v, nextRun, ...changes } = req.body ?? {};
         schedule.set(changes);
         await schedule.save();
         CRONManager.register(schedule);
         return res.status(200).send(withNextRun(schedule));
     } catch (error: any) {
-        console.error(`Couldn't update schedule ${req.params.id}`, error);
-        return res.status(error?.name === "ValidationError" ? 400 : 500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible d’enregistrer ce planning.", Schedule.schema);
     }
 }, {
     summary: "Update a schedule (e.g. pause it with `enabled: false`) and reschedule it",
