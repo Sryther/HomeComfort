@@ -39,6 +39,8 @@ export interface ProjectorModelInfo {
     capabilities: ProjectorCapabilities;
     /** About how long the projector takes to start or stop, in seconds. */
     transitionSeconds: number;
+    /** The usual inputs of the model (routines offer them without asking the projector). */
+    inputs?: ProjectorSource[];
 }
 
 export interface ProjectorInformation extends ProjectorModelInfo {
@@ -74,7 +76,7 @@ export abstract class VideoProjector {
     abstract powerOff(): Promise<void>;
     abstract information(): Promise<ProjectorInformation>;
 
-    async setSource(_code: string): Promise<void> {
+    async setSource(_code: string, _options: { waitUntilOn?: boolean } = {}): Promise<void> {
         throw new UnsupportedCommand(this.info.label, "de choisir l’entrée");
     }
 

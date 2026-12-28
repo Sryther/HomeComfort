@@ -43,8 +43,14 @@ export interface ActionChoice {
 const post = (deviceType: string, deviceId: string, route: string, args: Record<string, any> = {}, description = ""): Action =>
     ({ deviceType, deviceId, route, httpVerb: "POST", args, description });
 
+/** What the devices' models give beyond their type (the inputs of a projector). */
+export interface ChoiceExtras {
+    /** Inputs by projector model ("EH-QS100W" → HDMI1, HDMI2). */
+    projectorInputs?: Record<string, Array<{ code: string; label: string }>>;
+}
+
 /** The actions offered for a device, by type. */
-function deviceChoices(device: HomeDevice): Array<Omit<ActionChoice, "group">> {
+export function deviceChoices(device: HomeDevice, extras: ChoiceExtras = {}): Array<Omit<ActionChoice, "group">> {
     const { id, name } = device;
     const key = (suffix: string) => `${device.kind}:${id}:${suffix}`;
     switch (device.kind) {
@@ -95,6 +101,14 @@ function deviceChoices(device: HomeDevice): Array<Omit<ActionChoice, "group">> {
                 { key: key("on"), label: `Allumer ${name}`, build: () => post(type, id, `/api${path}/${id}/power-on`, {}, `Allumer ${name}`) },
                 { key: key("off"), label: `Éteindre ${name}`, build: () => post(type, id, `/api${path}/${id}/power-off`, {}, `Éteindre ${name}`) },
             ];
+            // The input, once it is on (the routine waits for the end of its warm-up).
+            for (const input of extras.projectorInputs?.[device.data?.projectorModel] ?? []) {
+                choices.push({
+                    key: key(`source-${input.code}`),
+                    label: `Passer ${name} sur ${input.label}`,
+                    build: () => post(type, id, `/api${path}/${id}/source`, { source: input.code, waitUntilOn: true }, `Passer ${name} sur ${input.label}`),
+                });
+            }
             // The models driven over the network can also cut the picture.
             if (brand === "epson") {
                 choices.push(
@@ -120,14 +134,14 @@ export const runSceneAction = (scene: Scene): Action =>
     post("scene", scene._id, sceneRoute(scene._id), {}, `Lancer la routine « ${scene.name} »`);
 
 /** Every action offered in the wizard: the routines first, then the devices by room. */
-export function actionChoices(devices: HomeDevice[], scenes: Scene[]): ActionChoice[] {
+export function actionChoices(devices: HomeDevice[], scenes: Scene[], extras: ChoiceExtras = {}): ActionChoice[] {
     const routines: ActionChoice[] = [...scenes]
         .sort((a, b) => a.name.localeCompare(b.name, "fr"))
         .map((scene) => ({ key: `scene:${scene._id}`, group: "Routines", label: `Lancer la routine « ${scene.name} »`, build: () => runSceneAction(scene) }));
 
     const byRoom = [...devices].sort((a, b) =>
         (a.room === "" ? 1 : 0) - (b.room === "" ? 1 : 0) || a.room.localeCompare(b.room, "fr") || a.name.localeCompare(b.name, "fr"));
-    const deviceActions = byRoom.flatMap((device) => deviceChoices(device).map((choice) => ({ ...choice, group: device.room || NO_ROOM_LABEL })));
+    const deviceActions = byRoom.flatMap((device) => deviceChoices(device, extras).map((choice) => ({ ...choice, group: device.room || NO_ROOM_LABEL })));
 
     return [...routines, ...deviceActions];
 }
@@ -139,7 +153,9 @@ export function matchChoice(action: Action, choices: ActionChoice[]): { choice: 
         if (built.route !== action.route || (built.httpVerb ?? "POST").toUpperCase() !== (action.httpVerb ?? "POST").toUpperCase()) continue;
         const args = action.args ?? {};
         const expected = built.args ?? {};
-        const parameterKey = choice.parameter ? (Object.keys(expected).find((k) => k === "targetTemperature" || k === "brightness")) : undefined;
+        // The argument that carries the value: the one that changes with it.
+        const other = choice.parameter ? choice.build(choice.parameter.initial === choice.parameter.max ? choice.parameter.min : choice.parameter.max).args ?? {} : {};
+        const parameterKey = choice.parameter ? Object.keys(expected).find((k) => expected[k] !== other[k]) : undefined;
         const sameArgs = Object.keys(expected).every((k) => k === parameterKey || expected[k] === args[k])
             && Object.keys(args).every((k) => k in expected);
         if (!sameArgs) continue;
@@ -217,7 +233,7 @@ export function describeAction(action: Action, devices: HomeDevice[], scenes: Sc
         if (/\/video-projector\/[^/]+\/[^/]+\/power-on$/.test(route)) return `Allumer ${name}`;
         if (/\/video-projector\/[^/]+\/[^/]+\/power-off$/.test(route)) return `Éteindre ${name}`;
         if (/\/video-projector\/[^/]+\/[^/]+\/mute$/.test(route)) return `${args.enabled === false ? "Rétablir" : "Couper"} l’image de ${name}`;
-        if (/\/video-projector\/[^/]+\/[^/]+\/source$/.test(route)) return `Passer ${name} sur l’entrée ${args.source}`;
+        if (/\/video-projector\/[^/]+\/[^/]+\/source$/.test(route)) return action.description || `Passer ${name} sur l’entrée ${args.source}`;
         if (/\/capabilities\/control$/.test(route)) {
             const sentences: Record<string, string> = {
                 app_start: `Lancer le nettoyage avec ${name}`,

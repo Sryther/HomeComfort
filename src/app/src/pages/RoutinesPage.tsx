@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Alert, Box, Button, Card, CircularProgress, Divider, Skeleton, Stack, Typography } from "@mui/material";
-import { CheckCircle, Edit, ErrorOutlined, EventNote, PlayArrow } from "@mui/icons-material";
+import { Add, CheckCircle, Edit, ErrorOutlined, EventNote, History, PlayArrow } from "@mui/icons-material";
 
 import Page from "../ui/page/Page";
 import EmptyState from "../ui/state/EmptyState";
@@ -9,16 +9,18 @@ import { HomeDevice, useHomeData } from "../home/homeDevices";
 import { useSceneRunner } from "../home/routines";
 import { describeAction, runSceneAction, Scene, sceneRoute } from "../automation/actions";
 import ScheduleWizard, { Schedule } from "../automation/ScheduleWizard";
+import RoutineBuilder from "../automation/RoutineBuilder";
 import { useSchedules } from "../automation/schedules";
 import { describeCron, formatNextRun } from "../automation/when";
 
-function RoutineCard({ scene, devices, scenes, schedules, onSchedule, onEdit }: {
+function RoutineCard({ scene, devices, scenes, schedules, onSchedule, onEdit, onVersions }: {
     scene: Scene;
     devices: HomeDevice[];
     scenes: Scene[];
     schedules: Schedule[];
     onSchedule: () => void;
     onEdit: () => void;
+    onVersions: () => void;
 }) {
     const { state, run } = useSceneRunner(scene);
     const actions = [...(scene.actions ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -78,6 +80,7 @@ function RoutineCard({ scene, devices, scenes, schedules, onSchedule, onEdit }: 
             <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
                 <Button variant="outlined" startIcon={<EventNote />} onClick={onSchedule}>Programmer</Button>
                 <Button startIcon={<Edit />} onClick={onEdit}>Modifier</Button>
+                <Button startIcon={<History />} onClick={onVersions} color="secondary">Versions</Button>
             </Stack>
         </Card>
     );
@@ -88,16 +91,22 @@ export default function RoutinesPage() {
     const { schedules } = useSchedules();
     const [scheduling, setScheduling] = useState<Scene | null>(null);
     const [editing, setEditing] = useState<Scene | null>(null);
+    const [versions, setVersions] = useState<Scene | null>(null);
+    const [creating, setCreating] = useState(false);
     const ordered = [...scenes].sort((a, b) => String(a.name).localeCompare(String(b.name), "fr"));
 
     return (
-        <Page title="Routines" subtitle="Plusieurs actions lancées d’un seul geste, à la demande ou à heure fixe.">
+        <Page
+            title="Routines"
+            subtitle="Plusieurs actions lancées d’un seul geste, à la demande ou à heure fixe."
+            right={<Button variant="contained" startIcon={<Add />} onClick={() => setCreating(true)} sx={{ minHeight: 40 }}>Nouvelle routine</Button>}
+        >
             {failures > 0 && <Alert severity="warning" sx={{ mb: 2 }}>Certaines informations n’ont pas pu être chargées : des noms d’équipements peuvent manquer.</Alert>}
 
             {loading && <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" } }}>{[0, 1].map((i) => <Skeleton key={i} variant="rounded" height={260} />)}</Box>}
 
             {!loading && scenes.length === 0 && (
-                <EmptyState title="Aucune routine" description="Les routines regroupent plusieurs actions, par exemple « Cinéma » : descendre l’écran, allumer le vidéoprojecteur et éteindre les lumières." />
+                <EmptyState title="Aucune routine" description="Les routines regroupent plusieurs actions, par exemple « Cinéma » : descendre l’écran, allumer le vidéoprojecteur et éteindre les lumières." actionLabel="Créer une routine" onAction={() => setCreating(true)} />
             )}
 
             {/* Cards of the same row as high as each other: their buttons in line. */}
@@ -111,6 +120,7 @@ export default function RoutinesPage() {
                         schedules={schedules}
                         onSchedule={() => setScheduling(scene)}
                         onEdit={() => setEditing(scene)}
+                        onVersions={() => setVersions(scene)}
                     />
                 ))}
             </Box>
@@ -123,12 +133,21 @@ export default function RoutinesPage() {
                 presetAction={scheduling ? runSceneAction(scheduling) : undefined}
             />
 
-            {editing && (
+            <RoutineBuilder
+                open={creating || editing !== null}
+                onClose={() => { setCreating(false); setEditing(null); }}
+                devices={devices}
+                scenes={scenes}
+                schedules={schedules}
+                scene={editing}
+            />
+
+            {versions && (
                 <ResourceEditorDialog
                     open
-                    resource={{ path: "scene", id: editing._id, name: editing.name }}
-                    title="Modifier la routine"
-                    onClose={() => setEditing(null)}
+                    resource={{ path: "scene", id: versions._id, name: versions.name }}
+                    title="Versions de la routine"
+                    onClose={() => setVersions(null)}
                 />
             )}
         </Page>

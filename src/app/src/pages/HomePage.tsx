@@ -8,6 +8,7 @@ import DeviceTile from "../home/DeviceTile";
 import RoutineLauncher from "../home/RoutineLauncher";
 import { groupByRoom, NO_ROOM_LABEL, useHomeData } from "../home/homeDevices";
 import AddDeviceDialog from "../devices/add/AddDeviceDialog";
+import RoutineBuilder from "../automation/RoutineBuilder";
 import OrganizeDialog from "../home/OrganizeDialog";
 import { KeepAwakeSwitch } from "../comfort/KeepAwakeContext";
 
@@ -74,6 +75,7 @@ export default function HomePage() {
     const rooms = useMemo(() => groupByRoom(devices, order), [devices, order]);
     const [organizing, setOrganizing] = useState(false);
     const [adding, setAdding] = useState(false);
+    const [creatingRoutine, setCreatingRoutine] = useState(false);
     const { ref: roomsGrid, columns } = useColumns();
     const { ref: roomTabs, edges } = useScrollEdges();
     const [filter, setFilter] = useState<string>(() => localStorage.getItem(ROOM_FILTER_KEY) ?? ALL_ROOMS);
@@ -118,6 +120,15 @@ export default function HomePage() {
                         {orderedScenes.map((scene) => <RoutineLauncher key={scene._id} scene={scene} />)}
                     </Box>
                 </Box>
+            )}
+
+            {!loading && orderedScenes.length === 0 && devices.length > 1 && (
+                <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", mb: 3, flexWrap: "wrap", rowGap: 1 }}>
+                    <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                        Lancez plusieurs équipements d’un geste : « Cinéma », « Je pars », « Bonne nuit »…
+                    </Typography>
+                    <Button size="small" startIcon={<Add />} onClick={() => setCreatingRoutine(true)}>Créer une routine</Button>
+                </Stack>
             )}
 
             {rooms.length > 1 && (
@@ -193,6 +204,7 @@ export default function HomePage() {
                 })}
             </Box>
 
+            <RoutineBuilder open={creatingRoutine} onClose={() => setCreatingRoutine(false)} devices={devices} scenes={scenes} />
             <AddDeviceDialog open={adding} onClose={() => setAdding(false)} defaultRoom={filter !== ALL_ROOMS && filter !== NO_ROOM_LABEL ? filter : undefined} />
             <OrganizeDialog open={organizing} onClose={() => setOrganizing(false)} devices={devices} order={order} onSaved={setOrder} />
         </Page>

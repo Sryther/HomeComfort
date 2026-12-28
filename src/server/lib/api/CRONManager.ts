@@ -147,12 +147,30 @@ export default class CRONManager {
     }
 
     /**
-     * Runs every action of a scene, all at once, and tells how many were done
-     * and which ones failed (by their description, or their route).
+     * Runs the actions of a scene: the devices all at once, the actions of a
+     * device one after the other, in their order (turn the projector on, then
+     * choose its input). Tells how many were done and which ones failed (by
+     * their description, or their route).
      */
     static async runScene(scene: SceneDocument): Promise<{ total: number, done: number, failed: string[] }> {
         const actions = scene.actions ?? [];
-        const results = await Promise.allSettled(actions.map((action) => this.runAction(action)));
+        const results: PromiseSettledResult<unknown>[] = new Array(actions.length);
+        const byDevice = new Map<string, number[]>();
+        [...actions.keys()]
+            .sort((a, b) => (actions[a].order ?? a) - (actions[b].order ?? b) || a - b)
+            .forEach((index) => {
+                const key = String(actions[index].deviceId ?? index);
+                byDevice.set(key, [...(byDevice.get(key) ?? []), index]);
+            });
+        await Promise.all([...byDevice.values()].map(async (indexes) => {
+            for (const index of indexes) {
+                try {
+                    results[index] = { status: "fulfilled", value: await this.runAction(actions[index]) };
+                } catch (reason) {
+                    results[index] = { status: "rejected", reason };
+                }
+            }
+        }));
         const failed = results
             .map((result, index) => result.status === "rejected" ? (actions[index].description || actions[index].route) : null)
             .filter((description): description is string => description !== null);

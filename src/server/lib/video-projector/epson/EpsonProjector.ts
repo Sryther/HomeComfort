@@ -63,7 +63,7 @@ export abstract class EpsonProjector extends VideoProjector {
         this.target = { name, host: settings.host, port: settings.port, password: settings.password || undefined };
     }
 
-    protected static infoOf(model: string, label: string, transitionSeconds = 30): ProjectorModelInfo {
+    protected static infoOf(model: string, label: string, transitionSeconds = 30, inputs?: ProjectorSource[]): ProjectorModelInfo {
         return {
             brand: "epson",
             brandLabel: "Epson",
@@ -72,6 +72,7 @@ export abstract class EpsonProjector extends VideoProjector {
             connection: "network",
             capabilities: { detailedPower: true, sources: true, mute: true },
             transitionSeconds,
+            inputs,
         };
     }
 
@@ -101,13 +102,27 @@ export abstract class EpsonProjector extends VideoProjector {
     powerOn() { return this.power("PWR ON", "warming"); }
     powerOff() { return this.power("PWR OFF", "cooling"); }
 
-    async setSource(code: string): Promise<void> {
+    /**
+     * `waitUntilOn` (a routine that turns the projector on, then chooses the
+     * input): while it warms up, waits for it to be on.
+     */
+    async setSource(code: string, { waitUntilOn = false }: { waitUntilOn?: boolean } = {}): Promise<void> {
         const value = String(code).toUpperCase();
         if (!/^[0-9A-F]{2}$/.test(value)) throw new EscVpNetError("command", "Code d’entrée invalide (deux chiffres hexadécimaux, par exemple 30 pour HDMI1).", 400);
-        await session(this.target, async (send) => {
-            await this.mustBeOn(send, "changer d’entrée");
-            await send(`SOURCE ${value}`, 15_000);
-        });
+        const until = Date.now() + (this.info.transitionSeconds * 3 + 15) * 1000;
+        for (;;) {
+            try {
+                await session(this.target, async (send) => {
+                    await this.mustBeOn(send, "changer d’entrée");
+                    await send(`SOURCE ${value}`, 15_000);
+                });
+                return;
+            } catch (error) {
+                const warming = error instanceof EscVpNetError && /il démarre/.test(error.message);
+                if (!waitUntilOn || !warming || Date.now() > until) throw error;
+                await new Promise((resolve) => setTimeout(resolve, 3000));
+            }
+        }
     }
 
     async setMute(muted: boolean): Promise<void> {

@@ -51,11 +51,14 @@ export function projectorRouter(brand: string, ProjectorModel: Model<any>, tag: 
     router.post("/:id/source", describe(withProjector("Impossible de changer d’entrée.", async (projector, req, res) => {
         const source = req.body?.source;
         if (typeof source !== "string" || !source) return badRequest(res, "Indiquez l’entrée (`source`, son code, par exemple 30 pour HDMI1).");
-        await projector.setSource(source);
+        await projector.setSource(source, { waitUntilOn: req.body?.waitUntilOn === true });
         return res.sendStatus(200);
     }), {
         summary: "Choose the input shown (models with `capabilities.sources`)",
-        body: { type: "object", required: ["source"], properties: { source: { type: "string", description: "Code of the input, from `sources` of /information" } } },
+        body: { type: "object", required: ["source"], properties: {
+            source: { type: "string", description: "Code of the input, from `sources` of /information" },
+            waitUntilOn: { type: "boolean", description: "While the projector warms up, wait for it to be on (routines)" },
+        } },
     }));
 
     router.post("/:id/mute", describe(withProjector("Impossible de couper ou rétablir l’image.", async (projector, req, res) => {
