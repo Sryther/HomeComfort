@@ -7,6 +7,7 @@ import { log } from "../../../lib/logger";
 import { addressOf, call, connect, discover as discoverUnits, getControl, setControl, setSpecialMode } from "./client";
 import { DEFAULT_MINUTES, powerfulStatus, startPowerful, stopPowerful } from "./powerful";
 import { badRequest, notFound, reply, sendError } from "../../../lib/api/errors";
+import { consumptionOf } from "./consumption";
 
 /**
  * Daikin air conditioners: state, settings, special modes ("Puissant",
@@ -65,14 +66,9 @@ const discover = async (req: Request, res: Response): Promise<Response> => {
     return res.send(await discoverUnits(numberOfDevices));
 };
 
-/** Consumption readings change slowly: they are read at most every 10 minutes. */
-const POWER_CACHE_MS = 10 * 60 * 1000;
-const powerCache = new Map<string, { at: number, week: unknown, year: unknown }>();
-
 /**
  * GET /:id/information: the state of the unit. The model information is read
- * once (when connecting), the consumption at most every 10 minutes: the
- * adapters do not like many requests.
+ * once (when connecting); the consumption is given by GET /:id/consumption.
  */
 const getInformation = async (req: Request, res: Response): Promise<Response> => {
     try {
@@ -84,22 +80,12 @@ const getInformation = async (req: Request, res: Response): Promise<Response> =>
             const acControl = await getControl(daikin);
             const acSensor = await call((cb) => daikin.getACSensorInfo(cb));
 
-            const key = String(ac._id);
-            let power = powerCache.get(key);
-            if (!power || Date.now() - power.at > POWER_CACHE_MS) {
-                const week = await call((cb) => daikin.getACWeekPower(cb)).catch(() => null);
-                const year = await call((cb) => daikin.getACYearPower(cb)).catch(() => null);
-                power = { at: Date.now(), week, year };
-                powerCache.set(key, power);
-            }
 
             return res.status(200).send({
                 commonBasic,
                 acControl: formatControl(acControl),
                 acSensor,
                 acModel: daikin.currentACModelInfo,
-                acWeekPower: power.week,
-                acYearPower: power.year,
                 powerful: await powerfulStatus(ac, acControl),
             });
         } catch (error) {
@@ -107,6 +93,21 @@ const getInformation = async (req: Request, res: Response): Promise<Response> =>
         }
     } catch (error: any) {
         return sendError(res, SCOPE, error, "La demande au climatiseur a échoué.");
+    }
+};
+
+/** GET /:id/consumption: electricity used (7 days, by hour, by month), read at most every 10 minutes. */
+const consumption = async (req: Request, res: Response): Promise<Response> => {
+    try {
+        const ac = await findAirConditioner(req, res);
+        if (!ac) return res;
+        try {
+            return res.status(200).json(await consumptionOf(ac));
+        } catch (error) {
+            return unreachable(res, ac, "read the consumption", error);
+        }
+    } catch (error: any) {
+        return sendError(res, SCOPE, error, "Impossible de lire la consommation du climatiseur.");
     }
 };
 
@@ -216,4 +217,4 @@ const enableLEDs = async (req: Request, res: Response): Promise<Response> => {
     }
 };
 
-export default { setValues, discover, getInformation, enableLEDs, powerful };
+export default { setValues, discover, getInformation, consumption, enableLEDs, powerful };

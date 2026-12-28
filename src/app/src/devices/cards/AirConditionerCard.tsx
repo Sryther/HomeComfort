@@ -8,6 +8,7 @@ import DeviceCard, { SettingsSection } from "./DeviceCard";
 import { airApi } from "./api";
 import { useDebouncedSender, useDeviceAction, usePolling } from "./hooks";
 import { formatNumber } from "./format";
+import AirConsumption from "./AirConsumption";
 
 const MODES: Array<{ value: string; label: string; icon: React.ReactElement }> = [
     { value: "HOT", label: "Chauffage", icon: <LocalFireDepartment /> },
@@ -197,6 +198,9 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                 information: [["Adresse IPv4", data.ip4], ["Adresse IPv6", data.ip6]],
                 settings: info && (
                     <>
+                        <SettingsSection title="Consommation">
+                            <AirConsumption id={id} />
+                        </SettingsSection>
                         <SettingsSection title="Mode">
                             <ToggleButtonGroup
                                 color="primary"

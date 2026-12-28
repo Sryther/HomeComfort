@@ -7,8 +7,21 @@ import type { MapScene } from "./map/IsoMap";
  */
 const api = () => ApiClient.getInstance();
 
+/** Electricity used by an air conditioner (kWh), as its Wi-Fi adapter counts it. */
+export interface AirConsumption {
+    unit: "kWh";
+    /** The last 7 days, today last. */
+    days: { date: string; kWh: number }[] | null;
+    /** Minutes of operation today. */
+    todayRuntime: number | null;
+    hours: { today: { hour: number; heat: number; cool: number }[]; yesterday: { hour: number; heat: number; cool: number }[] } | null;
+    months: { year: number; thisYear: number[]; previousYear: number[] } | null;
+    readAt: string;
+}
+
 export const airApi = {
     information: async (id: string) => (await api().get(`/air/daikin/${id}/information`)).data,
+    consumption: async (id: string): Promise<AirConsumption> => (await api().get(`/air/daikin/${id}/consumption`)).data,
     setValues: (id: string, values: Record<string, unknown>) => api().post(`/air/daikin/${id}/set-values`, values),
     setLeds: (id: string, enabled: boolean) => api().post(`/air/daikin/${id}/leds`, { enabled }),
     /** "Puissant" on (for `minutes`) or off; answers its state. */
