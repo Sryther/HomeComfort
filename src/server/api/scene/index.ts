@@ -4,6 +4,9 @@ import {NextFunction, Request, Response} from "express";
 import CRONManager from "../../lib/api/CRONManager";
 import _ from "lodash";
 import { describe, describeRouter } from "../../lib/api/openapi";
+import { notFound, sendError } from "../../lib/api/errors";
+
+const SCOPE = "SCENE";
 
 const router = describeRouter(CRUDRouting.createRouter(new CRUDRouting.CRUDRouter<typeof Scene>(Scene)), { tag: "Scenes" });
 
@@ -14,10 +17,9 @@ router.post("/:id", describe(async (req: Request, res: Response, next: NextFunct
         if (scene) {
             return res.status(200).send(await CRONManager.runScene(scene));
         }
-        return res.sendStatus(404);
+        return notFound(res, "Scène introuvable.");
     } catch (error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de lancer cette scène.");
     }
 }, {
     summary: "Run every action of the scene",
@@ -48,7 +50,7 @@ router.delete("/:id/action/:actionId", describe(async (req: Request, res: Respon
 
             // @ts-ignore
             if (_.isNil(backupOrder)) {
-                return res.sendStatus(404);
+                return notFound(res, "Cette action n’est pas dans la scène.");
             }
 
             scene.actions = scene.actions.map(action => {
@@ -61,10 +63,9 @@ router.delete("/:id/action/:actionId", describe(async (req: Request, res: Respon
 
             return res.sendStatus(200);
         }
-        return res.sendStatus(404);
+        return notFound(res, "Scène introuvable.");
     } catch (error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de retirer cette action de la scène.");
     }
 }, {
     summary: "Remove an action from the scene",

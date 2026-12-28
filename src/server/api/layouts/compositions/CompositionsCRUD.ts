@@ -4,6 +4,7 @@ import {Request, Response, NextFunction} from "express";
 import Composition from "../../../data/models/layouts/Composition";
 import Map from "../../../data/models/layouts/Map";
 import CRUDRouting from "../../../lib/api/CRUDRouting";
+import { notFound, sendError } from "../../../lib/api/errors";
 
 class CompositionsCRUDRouter extends CRUDRouting.CRUDRouter<typeof Composition> {
     constructor() {
@@ -12,13 +13,11 @@ class CompositionsCRUDRouter extends CRUDRouting.CRUDRouter<typeof Composition> 
 
     public async create (req: Request, res: Response, next: NextFunction): Promise<any> {
         try {
-            const maps = req.body.maps;
-            const foundMaps = await maps.map(async (map: Types.ObjectId) => {
-                return Map.findById(map);
-            }).filter(Boolean); // Removes null.
+            const maps: Types.ObjectId[] = Array.isArray(req.body.maps) ? req.body.maps : [];
+            const foundMaps = (await Promise.all(maps.map((map) => Map.findById(map)))).filter(Boolean);
 
             if (foundMaps.length !== maps.length) {
-                return res.status(404).send('One or multiple maps weren\'t found.');
+                return notFound(res, "Une ou plusieurs cartes sont introuvables.");
             }
 
             const composition = new Composition({
@@ -30,7 +29,7 @@ class CompositionsCRUDRouter extends CRUDRouting.CRUDRouter<typeof Composition> 
 
             return res.status(201).send(composition);
         } catch (e) {
-            return res.status(500).send(e);
+            return sendError(res, "COMPOSITION", e, "Impossible de créer cette composition.", Composition.schema);
         }
     };
 }

@@ -5,6 +5,7 @@ import _ from "lodash";
 import Scene from "../../../../data/models/scene/Scene";
 import Action from "../../../../data/models/action/Action";
 import {HelixRequest} from "../add-properties-to-request";
+import { notFound, sendError } from "../../errors";
 
 const schedulesAndScenesInterceptor = async (req: HelixRequest, res: Response, next: NextFunction) => {
     try {
@@ -73,14 +74,14 @@ const schedulesAndScenesInterceptor = async (req: HelixRequest, res: Response, n
 
                 return res.status(200).send(scene);
             } else {
-                return res.sendStatus(404);
+                return notFound(res, "Scène introuvable.");
             }
         }
 
         next();
     } catch (error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, req.body?.cronExpression ? "CRON" : "SCENE", error,
+            req.body?.cronExpression ? "Impossible de programmer cette action." : "Impossible d’ajouter cette action à la scène.");
     }
 };
 

@@ -1,7 +1,6 @@
 import express, { Router } from 'express';
 import redoc from 'redoc-express';
 import swaggerUi from 'swagger-ui-express';
-import morgan from 'morgan';
 import cors from 'cors';
 import getPackageVersion from '@jsbits/get-package-version'
 
@@ -21,13 +20,25 @@ import schedulesAndScenesInterceptor from "../lib/api/middlewares/schedules-and-
 import addPropertiesToRequestInterceptor from "../lib/api/middlewares/add-properties-to-request";
 import saveEventsInterceptor from "../lib/api/middlewares/save-events";
 import { buildOpenApiDocument } from "../lib/api/openapi";
+import { errorHandler, notFoundHandler } from "../lib/api/errors";
+import { log } from "../lib/logger";
 
 const App = express();
 const router = Router();
 
 // Middlewares.
 App.use(cors());
-App.use(morgan('tiny'));
+// One journal line per request, when it is answered (reads that went well:
+// DEBUG only, the app reads often).
+App.use((req, res, next) => {
+    const start = Date.now();
+    res.on("finish", () => {
+        const line = `${req.method} ${req.originalUrl} -> ${res.statusCode} (${Date.now() - start} ms)`;
+        if (req.method === "GET" && res.statusCode < 400) log.debug("HTTP", line);
+        else log.info("HTTP", line);
+    });
+    next();
+});
 App.use(express.json({ limit: "10mb" }));
 App.use(express.urlencoded({ extended: true }));
 // Express 5 leaves `req.body` undefined when there is no body to parse: keep the
@@ -56,16 +67,8 @@ router.use('/xiaomi/cloud', XiaomiApi);
 
 // Final path.
 App.use('/api', router);
-
-// Logs when requests arrive and when they're done.
-App.use((req, res, next) => {
-    const start = Date.now();
-    console.log(`[REQ] ${req.method} ${req.originalUrl}`);
-    res.on("finish", () => {
-        console.log(`[RES] ${req.method} ${req.originalUrl} -> ${res.statusCode} (${Date.now() - start}ms)`);
-    });
-    next();
-});
+// An API route that does not exist.
+App.use('/api', notFoundHandler);
 
 // Documentation (OpenAPI 3, generated from the registered routes).
 const apiDescription = `Helix server API.
@@ -105,5 +108,8 @@ App.get(
         specUrl: '/api-docs.json'
     })
 );
+
+// Errors thrown by the routes and the middlewares (and JSON bodies that can't be read).
+App.use(errorHandler);
 
 export default App;

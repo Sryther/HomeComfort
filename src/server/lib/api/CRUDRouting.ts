@@ -5,6 +5,7 @@ import _ from "lodash";
 import ObjectIdVerifier from "./ObjectIdVerifier";
 import ConfigurationHistory from "./ConfigurationHistory";
 import { CrudOperation, describe, mongooseSchemaToJson } from "./openapi";
+import { notFound, sendError } from "./errors";
 
 /** Compares two configurations (ObjectIds and dates compared by value). */
 const sameConfiguration = (a: Record<string, any>, b: Record<string, any>): boolean =>
@@ -86,7 +87,7 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
 
             const item = await this.Model.findById(req.params.id);
             if (!item) {
-                return res.sendStatus(404);
+                return notFound(res);
             }
 
             const versions = await ConfigurationHistory.list(this.Model, req.params.id as string);
@@ -96,9 +97,7 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
                 data: version.data,
             })));
         } catch (e: any) {
-            console.error(`[${this.Model.modelName}] error .history(${req.params.id})`);
-            console.error(e);
-            return res.status(500).send(e.message);
+            return sendError(res, this.Model.modelName, e, "Impossible de lire l’historique de la configuration.", this.Model.schema);
         }
     }
 
@@ -114,7 +113,7 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
             const item = await this.Model.findById(id);
             const version = item ? await ConfigurationHistory.find(this.Model, id, req.params.versionId as string) : null;
             if (!item || !version) {
-                return res.sendStatus(404);
+                return notFound(res);
             }
 
             const previous = ConfigurationHistory.snapshotOf(item);
@@ -127,23 +126,17 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
 
             return res.status(200).send(item);
         } catch (e: any) {
-            console.error(`[${this.Model.modelName}] error .restore(${req.params.id}, ${req.params.versionId})`);
-            console.error(e);
-            return res.status(e.name === "ValidationError" ? 400 : 500).send(e.message);
+            return sendError(res, this.Model.modelName, e, "Impossible de restaurer cette configuration.", this.Model.schema);
         }
     }
 
     public async all(req: Request, res: Response, next: NextFunction): Promise<any> {
         try {
-            console.log(`[${this.Model.modelName}] before .find()`);
             const items = await this.Model.find()
                 .maxTimeMS(5000);
-            console.log(`[${this.Model.modelName}] after .find(), {count=${items.length}}`);
             return res.status(200).send(items);
         } catch (e: any) {
-            console.error(`[${this.Model.modelName}] error .find()`);
-            console.error(e);
-            return res.status(500).send(e.message);
+            return sendError(res, this.Model.modelName, e, "Impossible de lire la liste.", this.Model.schema);
         }
     }
 
@@ -151,33 +144,25 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
         try {
             if (!_.isNil(ObjectIdVerifier(["id"], req, res, next))) return;
 
-            console.log(`[${this.Model.modelName}] before .findById(${req.params.id})`);
             const item = await this.Model.findById(req.params.id);
-            console.log(`[${this.Model.modelName}] after .findById(${req.params.id})`);
 
             if (item) {
                 return res.status(200).send(item);
             }
 
-            return res.sendStatus(404);
+            return notFound(res);
         } catch (e: any) {
-            console.error(`[${this.Model.modelName}] error .findById(${req.params.id})`);
-            console.error(e);
-            return res.status(500).send(e.message);
+            return sendError(res, this.Model.modelName, e, "Impossible de lire cet élément.", this.Model.schema);
         }
     }
 
     public async create(req: Request, res: Response, next: NextFunction): Promise<any> {
         try {
-            console.log(`[${this.Model.modelName}] before .create()`);
             const item = await this.Model.create(req.body);
-            console.log(`[${this.Model.modelName}] after .create()`);
 
             return res.status(201).send(item);
         } catch (e: any) {
-            console.error(`[${this.Model.modelName}] error .create()`);
-            console.error(e);
-            return res.status(500).send(e.message);
+            return sendError(res, this.Model.modelName, e, "Impossible de créer cet élément.", this.Model.schema);
         }
     }
 
@@ -186,17 +171,13 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
         try {
             if (!_.isNil(ObjectIdVerifier(["id"], req, res, next))) return;
 
-            console.log(`[${this.Model.modelName}] before .findById(${req.params.id})`);
             item = await this.Model.findById(req.params.id);
-            console.log(`[${this.Model.modelName}] after .findById(${req.params.id})`);
 
             if (!item) {
-                return res.sendStatus(404);
+                return notFound(res);
             }
         } catch (e: any) {
-            console.error(`[${this.Model.modelName}] error .find()`);
-            console.error(e);
-            return res.status(500).send(e.message);
+            return sendError(res, this.Model.modelName, e, "Impossible de lire cet élément.", this.Model.schema);
         }
 
         try {
@@ -207,18 +188,14 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
                 return res.status(200).send(item);
             }
 
-            console.log(`[${this.Model.modelName}] before .save()`);
             await item.save();
-            console.log(`[${this.Model.modelName}] after .save()`);
 
             // Keep the configuration as it was before this update, to be able to restore it.
             await ConfigurationHistory.record(this.Model, req.params.id as string, previous);
 
             return res.status(200).send(item);
         } catch (e: any) {
-            console.error(`[${this.Model.modelName}] error .save()`);
-            console.error(e);
-            return res.status(e.name === "ValidationError" ? 400 : 500).send(e.message);
+            return sendError(res, this.Model.modelName, e, "Impossible d’enregistrer les modifications.", this.Model.schema);
         }
     }
 
@@ -227,33 +204,25 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
         try {
             if (!_.isNil(ObjectIdVerifier(["id"], req, res, next))) return;
 
-            console.log(`[${this.Model.modelName}] before .findById(${req.params.id})`);
             item = await this.Model.findById(req.params.id);
-            console.log(`[${this.Model.modelName}] after .findById(${req.params.id})`);
 
             if (!item) {
-                return res.sendStatus(404);
+                return notFound(res);
             }
         } catch (e: any) {
-            console.error(`[${this.Model.modelName}] error .find()`);
-            console.error(e);
-            return res.status(500).send(e.message);
+            return sendError(res, this.Model.modelName, e, "Impossible de lire cet élément.", this.Model.schema);
         }
 
         try {
             if (item) {
-                console.log(`[${this.Model.modelName}] before .deleteOne()`);
                 await item.deleteOne();
                 await ConfigurationHistory.clear(this.Model, req.params.id as string);
-                console.log(`[${this.Model.modelName}] after .deleteOne()`);
                 return res.sendStatus(200);
             } else {
-                return res.sendStatus(404);
+                return notFound(res);
             }
         } catch (e: any) {
-            console.error(`[${this.Model.modelName}] error .deleteOne()`);
-            console.error(e);
-            return res.status(500).send(e.message);
+            return sendError(res, this.Model.modelName, e, "Impossible de supprimer cet élément.", this.Model.schema);
         }
     };
 }

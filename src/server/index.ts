@@ -29,8 +29,9 @@ async function start(): Promise<void> {
     log.info(scopeConfig, `DATABASE_DBNAME=${cfg.getDatabaseDbname()}`);
     log.info(scopeConfig, `DATABASE_AUTH=${cfg.getDatabaseAuth()}`);
     if (process.env.TZ) log.info(scopeConfig, `TZ=${process.env.TZ}`);
+    log.info(scopeConfig, `LOG_LEVEL=${process.env.LOG_LEVEL || "INFO"}`);
 
-    console.log(getRoutes(Api));
+    if (log.debugEnabled()) log.debug(scopeApi, `Routes:\n${getRoutes(Api).join("\n")}`);
 
     // Mongo
     await DatabaseInstance.getInstance().connect();

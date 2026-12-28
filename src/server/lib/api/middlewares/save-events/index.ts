@@ -4,6 +4,7 @@ import moment from "moment";
 import Event from "../../../../data/models/event/Event";
 import {HelixRequest} from "../add-properties-to-request";
 import _ from "lodash";
+import { sendError } from "../../errors";
 
 /** Never written to the history: identifiers, codes and tokens. */
 const SECRET_FIELDS = ["password", "passwd", "code", "token", "ticket", "ssecurity", "serviceToken"];
@@ -33,8 +34,7 @@ const saveEventsInterceptor = async (req: HelixRequest, res: Response, next: Nex
 
         next();
     } catch (error: any) {
-        console.error(`Couldn't save the event`, error);
-        return res.status(500).send(error.message);
+        return sendError(res, "HISTORY", error, "Impossible d’enregistrer l’action dans l’historique.");
     }
 };
 

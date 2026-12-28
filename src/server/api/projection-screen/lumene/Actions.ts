@@ -2,6 +2,9 @@ import {Request, Response, NextFunction} from "express";
 import Lumene, {LumeneDocument} from "../../../data/models/projection-screen/lumene/Lumene";
 import Serial from "../../../lib/serial/Serial";
 import { DEFAULT_TRAVEL_TIME, positionOf, recordCommand } from "./Position";
+import { notFound, sendError } from "../../../lib/api/errors";
+
+const SCOPE = "LUMENE";
 
 const UP_HEX_VALUE = [0xFF, 0xEE, 0xEE, 0xEE, 0xDD];
 const DOWN_HEX_VALUE = [0xFF, 0xEE, 0xEE, 0xEE, 0xEE];
@@ -36,10 +39,9 @@ const up = async (req: Request, res: Response, next: NextFunction): Promise<Resp
 
             return res.status(200).json(await recordCommand(String(screen._id), "up", screen.travelTime ?? DEFAULT_TRAVEL_TIME));
         }
-        return res.sendStatus(404);
+        return notFound(res, "Toile de projection introuvable.");
     } catch (error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de remonter la toile.");
     }
 };
 
@@ -70,10 +72,9 @@ const down = async (req: Request, res: Response, next: NextFunction): Promise<Re
 
             return res.status(200).json(await recordCommand(String(screen._id), "down", screen.travelTime ?? DEFAULT_TRAVEL_TIME));
         }
-        return res.sendStatus(404);
+        return notFound(res, "Toile de projection introuvable.");
     } catch (error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de descendre la toile.");
     }
 };
 
@@ -101,10 +102,9 @@ const stop = async (req: Request, res: Response, next: NextFunction): Promise<Re
 
             return res.status(200).json(await recordCommand(String(screen._id), "stop", screen.travelTime ?? DEFAULT_TRAVEL_TIME));
         }
-        return res.sendStatus(404);
+        return notFound(res, "Toile de projection introuvable.");
     } catch (error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de arrêter la toile.");
     }
 };
 
@@ -115,11 +115,10 @@ const stop = async (req: Request, res: Response, next: NextFunction): Promise<Re
 const position = async (req: Request, res: Response): Promise<Response> => {
     try {
         const screen = await Lumene.findById(req.params.id);
-        if (!screen) return res.sendStatus(404);
+        if (!screen) return notFound(res, "Toile de projection introuvable.");
         return res.status(200).json(await positionOf(String(screen._id), screen.travelTime ?? DEFAULT_TRAVEL_TIME));
     } catch (error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de lire la position de la toile.");
     }
 };
 

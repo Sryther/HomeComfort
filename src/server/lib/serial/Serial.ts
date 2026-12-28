@@ -1,6 +1,19 @@
 import { SerialPort, ReadlineParser } from "serialport";
 import _ = require("lodash");
 
+import { log } from "../logger";
+
+const SCOPE = "SERIAL";
+
+/** A serial port that could not be opened, written or read. */
+export class SerialPortError extends Error {
+    constructor(readonly path: string, readonly step: string, cause: any) {
+        super(`${step} ${path}: ${cause?.message ?? cause}`);
+        this.name = "SerialPortError";
+        if (cause instanceof Error && cause.stack) this.stack = `${this.name}: ${this.message}\n${cause.stack}`;
+    }
+}
+
 const write = async (pathToPort: string, baudRate: number, value: any, encoding?: BufferEncoding): Promise<any> => {
     if (_.isNil(encoding)) {
         encoding = "hex";
@@ -12,20 +25,20 @@ const write = async (pathToPort: string, baudRate: number, value: any, encoding?
                 {path: pathToPort, baudRate: baudRate, stopBits: 1, dataBits: 8, parity: "none"},
                 async (error: Error | null | undefined) => {
                     if (error) {
-                        console.error(`Error opening SerialPort ${pathToPort}.`, error);
-                        return reject(error.message);
+                        log.debug(SCOPE, `Error opening SerialPort ${pathToPort}.`, error);
+                        return reject(new SerialPortError(pathToPort, "Port série", error));
                     }
                 }
             );
 
             port.on("open", async () => {
-                console.log(`Writing on SerialPort ${pathToPort} data ${value}.`);
+                log.debug(SCOPE, `Writing on SerialPort ${pathToPort} data ${value}.`);
                 port.write(Buffer.from(value, encoding), async (error: Error | null | undefined) => {
                     await close(port);
 
                     if (error) {
-                        console.error(`Error when writing to SerialPort ${pathToPort}.`, error);
-                        return reject(error.message);
+                        log.debug(SCOPE, `Error when writing to SerialPort ${pathToPort}.`, error);
+                        return reject(new SerialPortError(pathToPort, "Port série", error));
                     }
 
                     return resolve(null);
@@ -33,11 +46,11 @@ const write = async (pathToPort: string, baudRate: number, value: any, encoding?
             });
 
             port.on('data', (data: Buffer) => {
-                console.log(data.toString("hex"));
+                log.debug(SCOPE, `SerialPort ${pathToPort} sent ${data.toString("hex")}.`);
             });
         } catch(error: any) {
-            console.error(`Generic error when writing to SerialPort ${pathToPort}.`, error);
-            return reject(error.message);
+            log.debug(SCOPE, `Generic error when writing to SerialPort ${pathToPort}.`, error);
+            return reject(new SerialPortError(pathToPort, "Port série", error));
         }
     });
 };
@@ -58,10 +71,10 @@ const read = async (pathToPort: string, baudRate: number, value: any, encoding?:
                 {path: pathToPort, baudRate: baudRate, stopBits: 1, dataBits: 8, parity: "none"},
                 (error: Error | null | undefined) => {
                     if (error) {
-                        console.error(`Error opening SerialPort ${pathToPort}.`, error);
+                        log.debug(SCOPE, `Error opening SerialPort ${pathToPort}.`, error);
 
                         handleTimeoutTermination(timeout);
-                        return reject(error.message);
+                        return reject(new SerialPortError(pathToPort, "Port série", error));
                     }
                 }
             );
@@ -69,18 +82,18 @@ const read = async (pathToPort: string, baudRate: number, value: any, encoding?:
             port.on("open", async () => {
                 const parser = port.pipe(new ReadlineParser({ delimiter: '\r\n' }));
 
-                console.log(`Reading on SerialPort ${pathToPort} data ${value}.`);
+                log.debug(SCOPE, `Reading on SerialPort ${pathToPort} data ${value}.`);
                 port.write(Buffer.from(value, encoding), async (error: Error | null | undefined) => {
                     if (error) {
-                        console.error(`Error when writing to SerialPort ${pathToPort}.`, error);
+                        log.debug(SCOPE, `Error when writing to SerialPort ${pathToPort}.`, error);
 
                         handleTimeoutTermination(timeout);
                         await close(port);
-                        return reject(error.message);
+                        return reject(new SerialPortError(pathToPort, "Port série", error));
                     }
 
                     parser.on('data', async (data: any) => {
-                        console.log(`SerialPort on ${pathToPort} returned data ${data}.`);
+                        log.debug(SCOPE, `SerialPort on ${pathToPort} returned data ${data}.`);
 
                         handleTimeoutTermination(timeout);
                         await close(port);
@@ -88,11 +101,11 @@ const read = async (pathToPort: string, baudRate: number, value: any, encoding?:
                     });
 
                     parser.once('error', async (error: Error) => {
-                        console.error(`Error parsing response from SerialPort ${pathToPort}.`, error);
+                        log.debug(SCOPE, `Error parsing response from SerialPort ${pathToPort}.`, error);
 
                         handleTimeoutTermination(timeout);
                         await close(port);
-                        return reject(error.message);
+                        return reject(new SerialPortError(pathToPort, "Port série", error));
                     });
                 });
             });
@@ -103,8 +116,8 @@ const read = async (pathToPort: string, baudRate: number, value: any, encoding?:
                 return resolve(data.toString("hex"));
             });
         } catch(error: any) {
-            console.error(`Generic error when writing to SerialPort ${pathToPort}.`, error);
-            return reject(error.message);
+            log.debug(SCOPE, `Generic error when writing to SerialPort ${pathToPort}.`, error);
+            return reject(new SerialPortError(pathToPort, "Port série", error));
         }
     });
 };
@@ -113,8 +126,8 @@ const close = async (port: SerialPort) => {
     return new Promise((resolve, reject) => {
         port.close((error: Error | null) => {
             if (error) {
-                console.error(`Error when closing port.`, error);
-                return reject(error.message);
+                log.debug(SCOPE, `Error when closing port ${port.path}.`, error);
+                return reject(new SerialPortError(port.path, "Port série", error));
             }
             return resolve(null);
         });

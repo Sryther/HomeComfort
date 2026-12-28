@@ -1,6 +1,7 @@
 import {NextFunction, Request, Response} from "express";
 
 import _ = require("lodash");
+import { sendError } from "../../errors";
 
 export type HelixRequest = Request & { deviceId?: string, deviceType?: string }
 
@@ -22,8 +23,7 @@ const addPropertiesToRequestInterceptor = async (req: HelixRequest, res: Respons
 
         next();
     } catch (error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, "HTTP", error, "La requête n’a pas pu être lue.");
     }
 };
 

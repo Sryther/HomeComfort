@@ -43,7 +43,7 @@ export default function VacuumMap({ id, name, onSignIn, live = false }: {
         } catch (e: any) {
             const status = e?.response?.status;
             setError({
-                message: status === 404 && typeof e?.response?.data === "string" ? e.response.data : errorMessage(e, "Impossible de lire la carte."),
+                message: errorMessage(e, "Impossible de lire la carte."),
                 signIn: status === 401,
             });
         } finally {

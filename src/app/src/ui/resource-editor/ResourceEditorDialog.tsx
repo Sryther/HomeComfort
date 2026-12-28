@@ -73,7 +73,9 @@ function formatRelative(iso: string): string {
 /** Message of a failed request: the text sent by the server, when there is one. */
 function errorMessage(error: any): string {
     const data = error?.response?.data;
-    if (typeof data === "string" && data.trim() !== "") return data;
+    if (data && typeof data === "object" && typeof data.message === "string") return data.message;
+    if (typeof data === "string" && data.trim() !== "" && !data.trimStart().startsWith("<")) return data;
+    if (!error?.response) return "Le serveur Helix ne répond pas.";
     if (error?.response?.status === 404) return "Ressource introuvable.";
     return error?.message ?? "Erreur inconnue.";
 }

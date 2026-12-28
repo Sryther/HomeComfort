@@ -1,6 +1,9 @@
 import {Request, Response, NextFunction} from "express";
 import ViewSonic  from "../../../data/models/video-projector/viewsonic/ViewSonic";
 import Serial from "../../../lib/serial/Serial";
+import { notFound, sendError } from "../../../lib/api/errors";
+
+const SCOPE = "VIEWSONIC";
 
 const ON_HEX_VALUE = [0x06, 0x14, 0x00, 0x04, 0x00, 0x34, 0x11, 0x00, 0x00, 0x5D];
 const OFF_HEX_VALUE = [0x06, 0x14, 0x00, 0x04, 0x00, 0x34, 0x11, 0x01, 0x00, 0x5E];
@@ -32,10 +35,9 @@ const on = async (req: Request, res: Response, next: NextFunction): Promise<Resp
 
             return res.sendStatus(200);
         }
-        return res.status(404).send("Projector not found");
+        return notFound(res, "Vidéoprojecteur introuvable.");
     } catch (error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible d’allumer le vidéoprojecteur.");
     }
 };
 
@@ -60,10 +62,9 @@ const off = async (req: Request, res: Response, next: NextFunction): Promise<Res
             await Serial.write(projector.serialPortPath, 115200, OFF_HEX_VALUE);
             return res.sendStatus(200);
         }
-        return res.sendStatus(404);
+        return notFound(res, "Vidéoprojecteur introuvable.");
     } catch (error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible d’éteindre le vidéoprojecteur.");
     }
 };
 
@@ -95,10 +96,9 @@ const state = async (req: Request, res: Response, next: NextFunction): Promise<R
             }
             return res.status(200).send(output);
         }
-        return res.sendStatus(404);
+        return notFound(res, "Vidéoprojecteur introuvable.");
     } catch (error: any) {
-        console.error(error);
-        return res.status(500).send(error.message);
+        return sendError(res, SCOPE, error, "Impossible de lire l’état du vidéoprojecteur.");
     }
 };
 

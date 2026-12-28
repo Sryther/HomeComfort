@@ -4,6 +4,10 @@ import _ from "lodash";
 import {NextFunction, Request, Response} from "express";
 import Light from "../../../../data/models/light/hue/Light";
 import ObjectIdVerifier from "../../../../lib/api/ObjectIdVerifier";
+import { describeError, notFound, sendError } from "../../../../lib/api/errors";
+import { log } from "../../../../lib/logger";
+
+const SCOPE = "HUE";
 
 const appName = 'node-hue-api';
 const deviceName = 'helix';
@@ -31,8 +35,8 @@ async function searchBridges(): Promise<Array<any>> {
 async function discoverBridge(req: Request, res: Response, next: NextFunction): Promise<Response> {
     const bridgesFound = await searchBridges();
     if (bridgesFound.length === 0) {
-        console.log("No bridge discovered.");
-        return res.sendStatus(404);
+        log.info(SCOPE, "No bridge discovered.");
+        return notFound(res, "Aucun pont Hue trouvé sur le réseau.");
     }
 
     const discoveredBridges = [];
@@ -42,7 +46,7 @@ async function discoverBridge(req: Request, res: Response, next: NextFunction): 
         const bridges = await Bridge.find({ip: currentBridge.ipaddress});
         let createBridge = true
         if (bridges.length > 0 && !_.isNil(bridges[0].user)) {
-            console.log("Bridge exists, skipping creation");
+            log.debug(SCOPE, `Bridge ${currentBridge.ipaddress} already known, skipping creation`);
             createBridge = false;
         }
 
@@ -100,19 +104,20 @@ async function discoverBridge(req: Request, res: Response, next: NextFunction): 
     }
 
     if (errors.length > 0) {
-        const messages = [];
+        const messages: string[] = [];
         if (discoveredBridges.length > 0) {
-            messages.push(`${discoveredBridges.length} bridge(s) was discovered but errors was thrown.`);
+            messages.push(`${discoveredBridges.length} pont(s) Hue trouvé(s), mais avec des erreurs.`);
         }
-
         for (const err of errors) {
-            if (err.getHueErrorType() === 101) {
-                messages.push("Press the Link button on the bridge and try again.");
+            log.error(SCOPE, "Bridge discovery failed", err);
+            // 101: the link button of the bridge was not pressed.
+            if (typeof err?.getHueErrorType === "function" && err.getHueErrorType() === 101) {
+                messages.push("Appuyez sur le bouton du pont Hue, puis relancez la recherche.");
             } else {
-                messages.push(err.message);
+                messages.push(describeError(err, "Le pont Hue n’a pas pu être configuré.").message);
             }
         }
-        return res.status(409).send(messages);
+        return res.status(409).json({ message: [...new Set(messages)].join(" "), details: messages });
     }
 
     if (discoveredBridges.length > 0) {
@@ -133,9 +138,8 @@ async function discoverBridge(req: Request, res: Response, next: NextFunction): 
  * @return {Promise<Response>} A Promise that resolves when the process completes, sending the bridge configuration, a 404 status code if not found, or a 500 status code on error.
  */
 async function getBridgeConfiguration(req: Request, res: Response, next: NextFunction): Promise<Response> {
-    if (!_.isNil(ObjectIdVerifier(["id"], req, res, next))) {
-        return res.sendStatus(400);
-    }
+    const invalid = ObjectIdVerifier(["id"], req, res, next);
+    if (invalid) return invalid;
 
     const bridge = await Bridge.findById(req.params.id);
 
@@ -146,12 +150,11 @@ async function getBridgeConfiguration(req: Request, res: Response, next: NextFun
 
             return res.send(bridgeConfig);
         } catch(error: any) {
-            console.error(`Couldn't get configuration of bridge ${bridge.name}`, error);
-            return res.status(500).send(error.message);
+            return sendError(res, SCOPE, error, `Impossible de lire la configuration du pont ${bridge.name ?? ""}.`.replace(" .", "."));
         }
     }
 
-    return res.sendStatus(404);
+    return notFound(res, "Pont Hue introuvable.");
 }
 
 /**
@@ -164,9 +167,8 @@ async function getBridgeConfiguration(req: Request, res: Response, next: NextFun
  *                         or a 404 status code if the bridge is not found.
  */
 async function getLights(req: Request, res: Response, next: NextFunction): Promise<Response> {
-    if (!_.isNil(ObjectIdVerifier(["idBridge"], req, res, next))) {
-        return res.sendStatus(400);
-    }
+    const invalid = ObjectIdVerifier(["idBridge"], req, res, next);
+    if (invalid) return invalid;
 
     const bridge = await Bridge.findById(req.params.idBridge);
     const lights = await Light.find({ bridge: req.params.idBridge });
@@ -175,7 +177,7 @@ async function getLights(req: Request, res: Response, next: NextFunction): Promi
         return res.send(lights);
     }
 
-    return res.sendStatus(404);
+    return notFound(res, "Pont Hue introuvable.");
 }
 
 /**
@@ -187,9 +189,8 @@ async function getLights(req: Request, res: Response, next: NextFunction): Promi
  * @return {Promise<Response>} Resolves with the light object if found, or sends a 404 status code if not found.
  */
 async function getLight(req: Request, res: Response, next: NextFunction): Promise<Response> {
-    if (!_.isNil(ObjectIdVerifier(["id", "idBridge"], req, res, next))) {
-        return res.sendStatus(400);
-    }
+    const invalid = ObjectIdVerifier(["id", "idBridge"], req, res, next);
+    if (invalid) return invalid;
 
     const bridge = await Bridge.findById(req.params.idBridge);
     const light = await Light.findById(req.params.id);
@@ -198,7 +199,7 @@ async function getLight(req: Request, res: Response, next: NextFunction): Promis
         return res.send(light);
     }
 
-    return res.sendStatus(404);
+    return notFound(res, "Lumière introuvable.");
 }
 
 /**
@@ -210,9 +211,8 @@ async function getLight(req: Request, res: Response, next: NextFunction): Promis
  * @return {Promise<Response>} A promise that resolves with the light state if successful, or an HTTP error status otherwise.
  */
 async function getLightState(req: Request, res: Response, next: NextFunction): Promise<Response> {
-    if (!_.isNil(ObjectIdVerifier(["id", "idBridge"], req, res, next))) {
-        return res.sendStatus(400);
-    }
+    const invalid = ObjectIdVerifier(["id", "idBridge"], req, res, next);
+    if (invalid) return invalid;
 
     const bridge = await Bridge.findById(req.params.idBridge);
     const light = await Light.findById(req.params.id);
@@ -224,12 +224,11 @@ async function getLightState(req: Request, res: Response, next: NextFunction): P
 
             return res.send(lightInformation);
         } catch (error: any) {
-            console.error(`Couldn't get state of light ${light.name} (${light.idHue}) of bridge ${bridge.name}`, error);
-            return res.status(500).send(error.message);
+            return sendError(res, SCOPE, error, `Impossible de lire l’état de « ${light.name} ».`);
         }
     }
 
-    return res.sendStatus(404);
+    return notFound(res, "Lumière introuvable.");
 }
 
 /**
@@ -250,16 +249,13 @@ async function getLightState(req: Request, res: Response, next: NextFunction): P
  *                             - 500 if an error occurs during state update.
  */
 async function setLightState(req: Request, res: Response, next: NextFunction): Promise<Response> {
-    if (!_.isNil(ObjectIdVerifier(["id", "idBridge"], req, res, next))) {
-        return res.sendStatus(400);
-    }
+    const invalid = ObjectIdVerifier(["id", "idBridge"], req, res, next);
+    if (invalid) return invalid;
 
     const bridge = await Bridge.findById(req.params.idBridge);
     const light = await Light.findById(req.params.id);
 
     if (bridge && light) {
-        const authenticatedApi = await api.createLocal(bridge.ip).connect(bridge.user);
-
         const state = new model.LightState();
         const power: string = req.body.power;
         const brightness: number = req.body.brightness;
@@ -282,15 +278,15 @@ async function setLightState(req: Request, res: Response, next: NextFunction): P
         }
 
         try {
+            const authenticatedApi = await api.createLocal(bridge.ip).connect(bridge.user);
             await authenticatedApi.lights.setLightState(light.idHue, state);
             return res.sendStatus(200);
         } catch (error: any) {
-            console.error(`Couldn't set state of light ${light.name} (${light.idHue}) of bridge ${bridge.name}`, error);
-            return res.status(500).send(error.message);
+            return sendError(res, SCOPE, error, `Impossible de changer « ${light.name} ».`);
         }
     }
 
-    return res.sendStatus(404);
+    return notFound(res, "Lumière introuvable.");
 }
 
 export {discoverBridge, getBridgeConfiguration, getLights, getLight, getLightState, setLightState};
