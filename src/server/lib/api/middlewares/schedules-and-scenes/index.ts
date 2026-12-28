@@ -12,7 +12,7 @@ const schedulesAndScenesInterceptor = async (req: HelixRequest, res: Response, n
         // The `/schedule` endpoints manage Schedule documents directly (their body
         // carries an explicit `action` payload). Do NOT rewrite those requests into
         // a device-action replay, otherwise the schedule would point back at itself.
-        if (/^\/api\/(schedule|xiaomi\/cloud)(\/|$|\?)/.test(req.originalUrl)) {
+        if (/^\/api\/(schedule|xiaomi\/cloud|notifications)(\/|$|\?)/.test(req.originalUrl)) {
             return next();
         }
 

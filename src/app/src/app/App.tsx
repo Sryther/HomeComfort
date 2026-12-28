@@ -9,6 +9,7 @@ import Toasts from "../toasts/Toasts";
 import SchedulesPage from "../pages/SchedulesPage";
 import HistoryPage from "../pages/HistoryPage";
 import RoutinesPage from "../pages/RoutinesPage";
+import { startNotifications } from "../ui/notifications/store";
 
 interface IAppProps {}
 
@@ -29,6 +30,8 @@ class App extends Component<IAppProps, IAppState> {
     }
 
     componentDidMount() {
+        // End of cleaning, robot errors: shown on every page.
+        startNotifications();
         // Fonts only. The viewport meta (incl. viewport-fit=cover) is defined in
         // index.html; don't re-inject it here or it overwrites that configuration.
         const $linkInter = document.createElement("link");

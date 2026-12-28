@@ -11,6 +11,7 @@ import { EncryptedMapError, RobotNotInAccountError, robotMap, UndecryptableMapEr
 import ConfigurationHistory from "../../../../lib/api/ConfigurationHistory";
 import { cloud, cloudDevices, NotSignedInError, syncSession } from "../../../../lib/xiaomi/cloud/session";
 import { notFound, reply, sendError } from "../../../../lib/api/errors";
+import { observeVacuumLater } from "../../../../lib/notifications/VacuumMonitor";
 
 /**
  * Robot vacuums (Xiaomi, Roborock): state and control, whatever the protocol
@@ -89,7 +90,10 @@ const capabilities = withRobot(async (robot, _req, res) => {
 /** GET /:id/capabilities/state: the state of the robot. */
 const state = withRobot(async (robot, _req, res) => {
     const driver = await driverOf(robot);
-    return res.status(200).json(await driver.status());
+    const status = await driver.status();
+    // End of cleaning, errors: notified (see VacuumMonitor).
+    observeVacuumLater(robot, status);
+    return res.status(200).json(status);
 }, "Impossible de lire l’état du robot.");
 
 /** GET /:id/capabilities/state/:data: one value of the state. */
@@ -127,7 +131,9 @@ const control = withRobot(async (robot, req, res) => {
     }
     log.info(SCOPE, `${robot.name}: ${action}${cleaningMode !== undefined ? ` (mode ${cleaningMode})` : ""}`);
     await driver.run(action, { cleaningMode });
-    return res.status(200).json(await driver.status());
+    const status = await driver.status();
+    observeVacuumLater(robot, status);
+    return res.status(200).json(status);
 });
 
 /** POST /:id/command {method, params}: a raw miIO command, for the commands Helix does not know. */

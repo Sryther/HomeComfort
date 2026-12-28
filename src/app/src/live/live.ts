@@ -87,7 +87,8 @@ class LiveClient {
     /** The notifications (end of cleaning, robot error…): the stream is opened even with no topic. */
     onNotification(listener: NotificationListener) {
         this.notificationListeners.add(listener);
-        this.schedule();
+        // A little later: the cards of the page are mounted by then (one connection instead of two).
+        this.schedule(600);
         return () => {
             this.notificationListeners.delete(listener);
             this.schedule();

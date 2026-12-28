@@ -1,6 +1,8 @@
 import React from "react";
 import { Box, Stack, Typography } from "@mui/material";
 
+import NotificationBell from "../notifications/NotificationBell";
+
 export default function Page(props: {
   title: string;
   subtitle?: string;
@@ -21,7 +23,10 @@ export default function Page(props: {
             </Typography>
           )}
         </Box>
-        {props.right}
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+          {props.right}
+          <NotificationBell />
+        </Stack>
       </Stack>
       {props.children}
     </Box>
