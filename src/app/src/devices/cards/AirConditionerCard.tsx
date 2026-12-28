@@ -66,7 +66,7 @@ function useNow(active: boolean): number {
 
 export default function AirConditionerCard({ device }: { device: HomeDevice }) {
     const { id, name, data } = device;
-    const { data: info, setData, reach, refresh } = usePolling(() => airApi.information(id));
+    const { data: info, setData, reach, refresh } = usePolling(() => airApi.information(id), 5000, { topic: `/air/daikin/${id}/information` });
     const { pending, run } = useDeviceAction(name, refresh);
     const control = info?.acControl ?? {};
     const sensor = info?.acSensor ?? {};

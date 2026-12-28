@@ -22,6 +22,8 @@ import saveEventsInterceptor from "../lib/api/middlewares/save-events";
 import { buildOpenApiDocument } from "../lib/api/openapi";
 import { errorHandler, notFoundHandler } from "../lib/api/errors";
 import { log } from "../lib/logger";
+import { deviceChanged, liveHandler } from "../lib/live/LiveHub";
+import { describe } from "../lib/api/openapi";
 
 const App = express();
 const router = Router();
@@ -36,6 +38,8 @@ App.use((req, res, next) => {
         const line = `${req.method} ${req.originalUrl} -> ${res.statusCode} (${Date.now() - start} ms)`;
         if (req.method === "GET" && res.statusCode < 400) log.debug("HTTP", line);
         else log.info("HTTP", line);
+        // Every screen sees the change at once (see /api/live).
+        if (req.method !== "GET" && res.statusCode < 400) deviceChanged(req.originalUrl);
     });
     next();
 });
@@ -47,6 +51,13 @@ App.use((req, _res, next) => {
     if (req.body === undefined) req.body = {};
     next();
 });
+// Live states (Server-Sent Events): before the interceptors, the stream is not an action.
+App.get('/api/live', describe(liveHandler, {
+    summary: "Stream of the states of the devices (Server-Sent Events)",
+    description: "`topics`: GET routes giving a state, separated by commas (e.g. `/air/daikin/<id>/information,/cleaning/roborocks/devices/<id>/capabilities/state`). The server reads them while someone follows them and sends `event: state` `{ topic, ok, status, data | message, at }` when they change, and at once after an action on the device. Also sends `event: notification` (end of cleaning, robot error).",
+    query: [{ name: "topics", description: "Routes to follow, separated by commas" }],
+    responses: { "200": { description: "text/event-stream" } },
+}));
 App.use(addPropertiesToRequestInterceptor);
 App.use(saveEventsInterceptor);
 App.use(schedulesAndScenesInterceptor);

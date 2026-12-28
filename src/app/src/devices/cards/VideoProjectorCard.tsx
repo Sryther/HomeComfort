@@ -9,7 +9,7 @@ import { useDeviceAction, usePolling } from "./hooks";
 
 export default function VideoProjectorCard({ device }: { device: HomeDevice }) {
     const { id, name, data } = device;
-    const { data: state, setData, reach, refresh } = usePolling(() => projectorApi.state(id), 10000);
+    const { data: state, setData, reach, refresh } = usePolling(() => projectorApi.state(id), 10000, { topic: `/video-projector/viewsonic/${id}/state`, parse: (d) => String(d) });
     const { pending, run } = useDeviceAction(name, refresh);
     const on = state === "ON";
 

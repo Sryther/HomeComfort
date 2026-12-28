@@ -8,6 +8,7 @@ import CRONManager from "./lib/api/CRONManager";
 import { startEventRetention } from "./lib/api/EventRetention";
 import { resumePowerfulRuns } from "./api/air/daikin/powerful";
 import { restoreSession } from "./lib/xiaomi/cloud/session";
+import { setLocalBase } from "./lib/live/LiveHub";
 
 async function start(): Promise<void> {
     const scopeBoot = "BOOT";
@@ -46,6 +47,10 @@ async function start(): Promise<void> {
     log.info(scopeApi, "Initializing Express application");
     const server = Api.listen(cfg.getApiPort(), cfg.getApiHostname(), async () => {
         log.info(scopeApi, `Server listening on http://${cfg.getApiHostname()}:${cfg.getApiPort()}`);
+        // The live states are read through the API itself, where it listens.
+        const address = server.address();
+        const host = typeof address === "object" && address && !["0.0.0.0", "::", ""].includes(address.address) ? address.address : "127.0.0.1";
+        setLocalBase(`http://${host.includes(":") ? `[${host}]` : host}:${typeof address === "object" && address ? address.port : cfg.getApiPort()}`);
 
         try {
             log.info(cronScope, "Initializing scheduler");

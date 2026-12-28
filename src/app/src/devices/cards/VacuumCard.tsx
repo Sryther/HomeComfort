@@ -62,7 +62,7 @@ const formatDuration = (seconds: number) => {
 
 export default function VacuumCard({ device }: { device: HomeDevice }) {
     const { id, name, data } = device;
-    const { data: state, setData, reach, refresh } = usePolling<VacuumState>(() => vacuumApi.state(id), 10000);
+    const { data: state, setData, reach, refresh } = usePolling<VacuumState>(() => vacuumApi.state(id), 10000, { topic: `/cleaning/roborocks/devices/${id}/capabilities/state` });
     const { pending, run } = useDeviceAction(name, refresh);
     // Xiaomi account: to take the token, or to sign in before reading the map.
     const [account, setAccount] = useState<{ purpose: "token" | "login"; then?: () => void } | null>(null);
