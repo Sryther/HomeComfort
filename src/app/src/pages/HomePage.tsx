@@ -9,6 +9,7 @@ import RoutineLauncher from "../home/RoutineLauncher";
 import { groupByRoom, NO_ROOM_LABEL, useHomeData } from "../home/homeDevices";
 import AddDeviceDialog from "../devices/add/AddDeviceDialog";
 import RoutineBuilder from "../automation/RoutineBuilder";
+import SummaryBar from "../home/SummaryBar";
 import OrganizeDialog from "../home/OrganizeDialog";
 import { KeepAwakeSwitch } from "../comfort/KeepAwakeContext";
 
@@ -95,7 +96,7 @@ export default function HomePage() {
 
     return (
         <Page title="Maison" subtitle="Vos routines et vos équipements, pièce par pièce." right={(
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", rowGap: 1 }}>
+            <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
                 <Button variant="outlined" startIcon={<Add />} onClick={() => setAdding(true)} sx={{ minHeight: 40 }}>
                     Ajouter
                 </Button>
@@ -107,6 +108,8 @@ export default function HomePage() {
                 <KeepAwakeSwitch />
             </Stack>
         )}>
+            {!loading && <SummaryBar devices={devices} />}
+
             {failures > 0 && (
                 <Alert severity="warning" sx={{ mb: 2 }}>
                     Certains équipements n’ont pas pu être chargés. Ils réapparaîtront dès que le serveur les retrouvera.
