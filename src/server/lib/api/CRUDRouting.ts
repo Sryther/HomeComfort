@@ -6,6 +6,7 @@ import ObjectIdVerifier from "./ObjectIdVerifier";
 import ConfigurationHistory from "./ConfigurationHistory";
 import { CrudOperation, describe, mongooseSchemaToJson } from "./openapi";
 import { notFound, sendError } from "./errors";
+import { maskSecrets, secretPathsOf, SECRET_MASK } from "./secretFields";
 
 /** Compares two configurations (ObjectIds and dates compared by value). */
 const sameConfiguration = (a: Record<string, any>, b: Record<string, any>): boolean =>
@@ -66,11 +67,16 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
      * the editable fields missing from `values` are removed too.
      */
     protected applyConfiguration(item: any, values: Record<string, any>, replace: boolean = false): void {
+        const secrets = secretPathsOf(this.Model.schema);
         for (const path of this.editablePaths()) {
+            // A secret sent back masked, as the API gave it: unchanged.
+            if (secrets.includes(path) && values[path] === SECRET_MASK) continue;
             if (Object.prototype.hasOwnProperty.call(values, path)) {
                 item.set(path, values[path] === null ? undefined : values[path]);
             } else if (replace) {
-                item.set(path, undefined);
+                // A field added since that configuration was saved: its default value.
+                const fallback = (this.Model.schema.path(path) as any)?.options?.default;
+                item.set(path, fallback === undefined ? undefined : typeof fallback === "function" ? fallback() : fallback);
             }
         }
     }
@@ -94,7 +100,7 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
             return res.status(200).send(versions.map((version) => ({
                 _id: version._id,
                 createdAt: version.createdAt,
-                data: version.data,
+                data: maskSecrets(this.Model.schema, version.data ?? {}),
             })));
         } catch (e: any) {
             return sendError(res, this.Model.modelName, e, "Impossible de lire l’historique de la configuration.", this.Model.schema);

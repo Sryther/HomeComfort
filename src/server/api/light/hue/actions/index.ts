@@ -4,7 +4,8 @@ import _ from "lodash";
 import {NextFunction, Request, Response} from "express";
 import Light from "../../../../data/models/light/hue/Light";
 import ObjectIdVerifier from "../../../../lib/api/ObjectIdVerifier";
-import { describeError, notFound, sendError } from "../../../../lib/api/errors";
+import { describeError, HttpError, notFound, sendError } from "../../../../lib/api/errors";
+import { isIPv4 } from "node:net";
 import { log } from "../../../../lib/logger";
 
 const SCOPE = "HUE";
@@ -20,8 +21,27 @@ type LightsType = model.Light | model.Luminaire | model.Lightsource;
  *
  * @return {Promise<Array<Object>>} A promise that resolves to an array of bridge objects. Each object contains details about a found bridge.
  */
-async function searchBridges(): Promise<Array<any>> {
-    return await discovery.nupnpSearch();
+/**
+ * The bridges: at the address given, or else found on the local network
+ * (mDNS), or else through the Philips service (internet needed).
+ */
+async function searchBridges(ip?: string): Promise<Array<any>> {
+    if (ip) {
+        if (!isIPv4(ip)) throw new HttpError(400, "Adresse IP du pont invalide (par exemple 192.168.1.20).");
+        return [{ ipaddress: ip }];
+    }
+    const local = await Promise.resolve().then(() => discovery.mdnsSearch(5000)).catch((error: any) => {
+        log.debug(SCOPE, "mDNS search failed.", error);
+        return [];
+    });
+    const found = (local as any[]).filter((bridge) => bridge?.ipaddress);
+    if (found.length) return found;
+    try {
+        return (await discovery.nupnpSearch()).filter((bridge: any) => bridge?.ipaddress);
+    } catch (error) {
+        log.warn(SCOPE, "The Philips discovery service could not be reached.", error);
+        return [];
+    }
 }
 
 /**
@@ -33,10 +53,15 @@ async function searchBridges(): Promise<Array<any>> {
  * @return {Promise<Response>} No return value. Sends the appropriate HTTP response based on the discovery process, including discovered bridges and errors.
  */
 async function discoverBridge(req: Request, res: Response, next: NextFunction): Promise<Response> {
-    const bridgesFound = await searchBridges();
+    let bridgesFound: any[];
+    try {
+        bridgesFound = await searchBridges(typeof req.query.ip === "string" && req.query.ip ? req.query.ip : undefined);
+    } catch (error) {
+        return sendError(res, SCOPE, error, "Impossible de chercher les ponts Hue.");
+    }
     if (bridgesFound.length === 0) {
         log.info(SCOPE, "No bridge discovered.");
-        return notFound(res, "Aucun pont Hue trouvé sur le réseau.");
+        return notFound(res, "Aucun pont Hue trouvé sur le réseau. Saisissez son adresse IP (elle se lit dans l’application Hue : Réglages > Ponts Hue).");
     }
 
     const discoveredBridges = [];
@@ -44,36 +69,23 @@ async function discoverBridge(req: Request, res: Response, next: NextFunction): 
 
     for (const currentBridge of bridgesFound) {
         const bridges = await Bridge.find({ip: currentBridge.ipaddress});
-        let createBridge = true
-        if (bridges.length > 0 && !_.isNil(bridges[0].user)) {
-            log.debug(SCOPE, `Bridge ${currentBridge.ipaddress} already known, skipping creation`);
-            createBridge = false;
-        }
-
-        let bridge;
-        if (!createBridge) {
-            bridge = bridges[0];
-        } else {
-            bridge = await Bridge.create({
-                ip: currentBridge.ipaddress
-            });
-        }
-
-        if (createBridge) {
-            const unauthenticatedApi = await api.createLocal(currentBridge.ipaddress).connect();
-
-            let createdUser;
-            try {
-                createdUser = await unauthenticatedApi.users.createUser(appName, deviceName);
-
+        const known = bridges.length > 0 && !_.isNil(bridges[0].user) ? bridges[0] : null;
+        let bridge: any = known ?? bridges[0] ?? null;
+        let created = false;
+        try {
+            if (!known) {
+                // Pairing: answers only while the link button of the bridge is pressed.
+                const unauthenticatedApi = await api.createLocal(currentBridge.ipaddress).connect();
+                const createdUser = await unauthenticatedApi.users.createUser(appName, deviceName);
+                if (!bridge) {
+                    bridge = await Bridge.create({ ip: currentBridge.ipaddress });
+                    created = true;
+                }
                 bridge.user = createdUser.username;
                 bridge.clientKey = createdUser.clientkey;
                 await bridge.save();
-            } catch (err: any) {
-                errors.push(err);
             }
-        }
-        try {
+
             const authenticatedApi = await api.createLocal(currentBridge.ipaddress).connect(bridge.user);
             const bridgeConfig = await authenticatedApi.configuration.getConfiguration();
             bridge.name = bridgeConfig.name;
@@ -100,6 +112,8 @@ async function discoverBridge(req: Request, res: Response, next: NextFunction): 
             discoveredBridges.push({bridge, foundLights});
         } catch (err: any) {
             errors.push(err);
+            // A bridge saved without credentials would only fail afterwards.
+            if (created && bridge && _.isNil(bridge.user)) await Bridge.deleteOne({ _id: bridge._id }).catch(() => undefined);
         }
     }
 
@@ -114,7 +128,7 @@ async function discoverBridge(req: Request, res: Response, next: NextFunction): 
             if (typeof err?.getHueErrorType === "function" && err.getHueErrorType() === 101) {
                 messages.push("Appuyez sur le bouton du pont Hue, puis relancez la recherche.");
             } else {
-                messages.push(describeError(err, "Le pont Hue n’a pas pu être configuré.").message);
+                messages.push(describeError(err, `Le pont Hue n’a pas pu être configuré.`).message.replace("L'appareil ne répond pas.", "Le pont ne répond pas à cette adresse."));
             }
         }
         return res.status(409).json({ message: [...new Set(messages)].join(" "), details: messages });

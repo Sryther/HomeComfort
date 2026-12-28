@@ -11,6 +11,7 @@ import { restoreSession } from "./lib/xiaomi/cloud/session";
 import { setLocalBase } from "./lib/live/LiveHub";
 import { startVacuumMonitor } from "./lib/notifications/VacuumMonitor";
 import { startNotificationRelay } from "./lib/notifications";
+import { sealExistingSecrets } from "./lib/api/secretFields";
 
 async function start(): Promise<void> {
     const scopeBoot = "BOOT";
@@ -41,6 +42,9 @@ async function start(): Promise<void> {
 
     // The Xiaomi session saved before the restart (encrypted), if any.
     await restoreSession();
+
+    // The passwords and tokens of the devices still in clear: encrypted with HELIX_SECRET.
+    await sealExistingSecrets().catch((error) => log.error(scopeApi, "The device secrets could not be encrypted.", error));
 
     // Events older than the retention (1 month) are deleted now, then every hour.
     startEventRetention();

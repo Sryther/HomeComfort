@@ -1,19 +1,11 @@
 import { Request, Response, Router } from "express";
 
-import DaikinAirConditioner from "../../data/models/air/daikin/AirConditionner";
-import Roborock from "../../data/models/cleaning/roborock/Roborock";
 import HomeOrder from "../../data/models/HomeOrder";
-import Light from "../../data/models/light/hue/Light";
-import Endpoint from "../../data/models/network/Endpoint";
-import Lumene from "../../data/models/projection-screen/lumene/Lumene";
-import ViewSonic from "../../data/models/video-projector/viewsonic/ViewSonic";
-import EpsonProjector from "../../data/models/video-projector/epson/Epson";
+import { DEVICE_MODELS } from "../../lib/api/eventFilters";
 import { describe, describeRouter } from "../../lib/api/openapi";
 import { badRequest, sendError } from "../../lib/api/errors";
 
 const router = describeRouter(Router(), { tag: "Rooms" });
-
-const DEVICE_MODELS = [DaikinAirConditioner, Roborock, Light, Endpoint, Lumene, ViewSonic, EpsonProjector] as const;
 
 /**
  * GET /rooms

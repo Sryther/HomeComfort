@@ -7,7 +7,7 @@ import _ from "lodash";
 import { sendError } from "../../errors";
 
 /** Never written to the history: identifiers, codes and tokens. */
-const SECRET_FIELDS = ["password", "passwd", "code", "token", "ticket", "ssecurity", "serviceToken"];
+const SECRET_FIELDS = ["password", "passwd", "code", "token", "ticket", "ssecurity", "serviceToken", "user", "clientKey"];
 
 /** Requests that are not recorded at all: the sign-in to the Xiaomi account, the notification subscriptions. */
 const isPrivateRequest = (path: string) => /^\/api\/(xiaomi\/cloud|notifications)(\/|$)/.test(path);

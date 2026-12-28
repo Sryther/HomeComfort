@@ -1,5 +1,6 @@
 import { Document, model, Schema } from 'mongoose';
 
+import { secretFields } from "../../../../lib/api/secretFields";
 import { videoProjectorFields, VideoProjectorFields } from "../VideoProjector";
 
 /** An Epson projector, driven over the network by ESC/VP21 commands (ESC/VP.net). */
@@ -33,9 +34,11 @@ const EpsonProjectorModel = new Schema<EpsonProjectorDocument>({
         type: String,
         maxLength: 16,
         format: "password",
+        secret: true,
         required: false,
     },
 });
+EpsonProjectorModel.plugin(secretFields);
 
 const EpsonProjector = model<EpsonProjectorDocument>('EpsonProjector', EpsonProjectorModel);
 

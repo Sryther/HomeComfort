@@ -1,12 +1,15 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Button, Chip, Skeleton, Stack, Typography } from "@mui/material";
-import { SwapVert } from "@mui/icons-material";
+import { Add, SwapVert } from "@mui/icons-material";
 
 import Page from "../ui/page/Page";
 import EmptyState from "../ui/state/EmptyState";
 import DeviceTile from "../home/DeviceTile";
 import RoutineLauncher from "../home/RoutineLauncher";
-import { groupByRoom, useHomeData } from "../home/homeDevices";
+import { groupByRoom, NO_ROOM_LABEL, useHomeData } from "../home/homeDevices";
+import AddDeviceDialog from "../devices/add/AddDeviceDialog";
+import RoutineBuilder from "../automation/RoutineBuilder";
+import SummaryBar from "../home/SummaryBar";
 import OrganizeDialog from "../home/OrganizeDialog";
 import { KeepAwakeSwitch } from "../comfort/KeepAwakeContext";
 
@@ -72,6 +75,8 @@ export default function HomePage() {
     const { devices, scenes, order, setOrder, loading, failures } = useHomeData();
     const rooms = useMemo(() => groupByRoom(devices, order), [devices, order]);
     const [organizing, setOrganizing] = useState(false);
+    const [adding, setAdding] = useState(false);
+    const [creatingRoutine, setCreatingRoutine] = useState(false);
     const { ref: roomsGrid, columns } = useColumns();
     const { ref: roomTabs, edges } = useScrollEdges();
     const [filter, setFilter] = useState<string>(() => localStorage.getItem(ROOM_FILTER_KEY) ?? ALL_ROOMS);
@@ -91,7 +96,10 @@ export default function HomePage() {
 
     return (
         <Page title="Maison" subtitle="Vos routines et vos équipements, pièce par pièce." right={(
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", rowGap: 1 }}>
+            <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+                <Button variant="outlined" startIcon={<Add />} onClick={() => setAdding(true)} sx={{ minHeight: 40 }}>
+                    Ajouter
+                </Button>
                 {devices.length > 1 && (
                     <Button variant="outlined" startIcon={<SwapVert />} onClick={() => setOrganizing(true)} sx={{ minHeight: 40 }}>
                         Organiser
@@ -100,6 +108,8 @@ export default function HomePage() {
                 <KeepAwakeSwitch />
             </Stack>
         )}>
+            {!loading && <SummaryBar devices={devices} />}
+
             {failures > 0 && (
                 <Alert severity="warning" sx={{ mb: 2 }}>
                     Certains équipements n’ont pas pu être chargés. Ils réapparaîtront dès que le serveur les retrouvera.
@@ -113,6 +123,15 @@ export default function HomePage() {
                         {orderedScenes.map((scene) => <RoutineLauncher key={scene._id} scene={scene} />)}
                     </Box>
                 </Box>
+            )}
+
+            {!loading && orderedScenes.length === 0 && devices.length > 1 && (
+                <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", mb: 3, flexWrap: "wrap", rowGap: 1 }}>
+                    <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                        Lancez plusieurs équipements d’un geste : « Cinéma », « Je pars », « Bonne nuit »…
+                    </Typography>
+                    <Button size="small" startIcon={<Add />} onClick={() => setCreatingRoutine(true)}>Créer une routine</Button>
+                </Stack>
             )}
 
             {rooms.length > 1 && (
@@ -150,7 +169,7 @@ export default function HomePage() {
             )}
 
             {!loading && devices.length === 0 && (
-                <EmptyState title="Aucun équipement" description="Les équipements ajoutés à Helix apparaîtront ici, regroupés par pièce." />
+                <EmptyState title="Aucun équipement" description="Les équipements ajoutés à Helix apparaîtront ici, regroupés par pièce." actionLabel="Ajouter un équipement" onAction={() => setAdding(true)} />
             )}
 
             {/*
@@ -188,6 +207,8 @@ export default function HomePage() {
                 })}
             </Box>
 
+            <RoutineBuilder open={creatingRoutine} onClose={() => setCreatingRoutine(false)} devices={devices} scenes={scenes} />
+            <AddDeviceDialog open={adding} onClose={() => setAdding(false)} defaultRoom={filter !== ALL_ROOMS && filter !== NO_ROOM_LABEL ? filter : undefined} />
             <OrganizeDialog open={organizing} onClose={() => setOrganizing(false)} devices={devices} order={order} onSaved={setOrder} />
         </Page>
     );

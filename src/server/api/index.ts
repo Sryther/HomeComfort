@@ -15,6 +15,7 @@ import SceneApi from './scene';
 import SchedulesApi from './schedule';
 import ProjectionScreenApi from './projection-screen';
 import VideoProjectorApi from './video-projector';
+import DiscoveryApi from './discovery';
 import XiaomiApi from './xiaomi';
 import NotificationsApi from './notifications';
 import schedulesAndScenesInterceptor from "../lib/api/middlewares/schedules-and-scenes";
@@ -66,6 +67,7 @@ App.use(schedulesAndScenesInterceptor);
 // Sub routers.
 router.use('/air', AirApi);
 router.use('/cleaning', CleaningApi);
+router.use('/discovery', DiscoveryApi);
 router.use('/event', EventApi);
 router.use('/layouts', LayoutsApi);
 router.use('/light', LightApi);

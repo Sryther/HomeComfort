@@ -20,12 +20,23 @@ Requires Node.js 22+ and MongoDB 4.2+ (Mongoose 9). Configuration is read from t
 environment (or a `.env` file): `DATABASE_URI`, `DATABASE_PORT`, `DATABASE_DBNAME`,
 `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_AUTH`, `API_HOSTNAME`, `API_PORT`, and `HELIX_SECRET`
 (16 characters at least, e.g. `openssl rand -base64 32`): the key of the Xiaomi session saved in the
-database, and of the Web Push keys. Without it, the session is kept in memory only and lost at each
-restart, and the phones get no notification when the app is closed. Changing it asks for a new sign-in,
-and the phones must turn the notifications on again.
+database, of the Web Push keys and of the devices' secrets (see below). Without it, the session is kept
+in memory only and lost at each restart, the phones get no notification when the app is closed, and the
+devices' secrets are stored in clear. Changing it asks for a new sign-in, the phones must turn the
+notifications on again, and the devices' secrets must be typed again.
 
 Optional: `LOG_LEVEL` (`DEBUG`, `INFO`, `WARN`, `ERROR`; `INFO` by default), and `VAPID_PUBLIC_KEY`,
 `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` to give the Web Push keys yourself.
+
+### Devices' secrets
+
+The fields of the models marked `secret: true` (the Epson `password`, the Hue
+bridge `user` and `clientKey`, the robot `token`) are encrypted with
+`HELIX_SECRET` (AES-256-GCM, `lib/api/secretFields.ts`) before they are saved,
+in the devices and in their configuration history. At startup, the values still
+in clear are encrypted. The API never gives them: it answers `••••••••` (in the
+resources and their history), and a `PUT` with that mask keeps the value saved.
+They are not recorded in the events either.
 
 ### Journal and errors
 
@@ -92,6 +103,30 @@ are deleted at startup, then every hour (`lib/api/EventRetention.ts`).
 `DELETE /api/event` deletes all of them; requests to `/api/event` are not
 recorded.
 
+`GET /api/event/latest` can be filtered: `room` (the events about the devices
+of that room), `device` (identifier), `category` (kind of action, from
+`GET /api/event/categories`: `routines`, `schedules`, `configuration`, `power`,
+`settings`, `screen`, `cleaning`; each event is of one kind only,
+`lib/api/eventFilters.ts`).
+
+### Adding a device
+
+The app's « Ajouter » button opens a wizard: type, model, search, form (from
+`GET /<resource>/schema`), then a first reading to check that the device
+answers. `GET /api/discovery/:kind` searches what can be added and gives the
+values of the form, telling which ones are already in Helix:
+
+- `air`: the Daikin units of the local network (UDP broadcast, about 5 s);
+- `vacuum`: the robots of the Xiaomi account (when signed in; the token is then
+  taken by `POST /cleaning/roborocks/devices/:id/cloud-token`, never sent to the
+  app), and the miIO devices of the local network;
+- `serial`: the serial ports of the server (`udevadm`, or `/dev/ttyUSB*`,
+  `/dev/ttyACM*` and `/dev/serial/by-id` without it).
+
+The Hue bridges are paired by `GET /light/hue/bridge/discover` (press the
+button of the bridge first): local network (mDNS), then the Philips service,
+or `?ip=` for a bridge that is not found.
+
 ### Resource edition and history
 
 Each resource router created with `CRUDRouting.createRouter()` (and the Hue
@@ -133,9 +168,15 @@ the default order back.
 - A schedule has an `enabled` field (`true` by default). `PUT /schedule/:id`
   saves the schedule and replaces its live cron job, or stops it when
   `enabled` is `false`: a paused schedule is kept but does not run.
-- `POST /scene/:id` runs every action of the scene and answers
+- `POST /scene/:id` runs the actions of the scene and answers
   `{ total, done, failed }`, `failed` being the descriptions (or routes) of
-  the actions that failed, so that the app can say which ones.
+  the actions that failed, so that the app can say which ones. The devices
+  are driven at the same time; the actions of one device run one after the
+  other, by `order` (turn the projector on, then choose its input: the
+  `source` action with `waitUntilOn` waits for the end of the warm-up).
+- The app creates routines from templates filled with the devices (« Cinéma »,
+  « Je pars », « Je rentre », « Bonne nuit ») or from nothing, and launches
+  them in one tap from its home page.
 
 ### Robot vacuums (Xiaomi, Roborock)
 
