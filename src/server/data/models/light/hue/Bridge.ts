@@ -1,6 +1,8 @@
 import {Document, model, Schema} from 'mongoose';
 import { isIPv4, isIPv6 } from 'node:net';
 
+import { secretFields } from "../../../../lib/api/secretFields";
+
 /**
  * Represents a bridge document that extends the base `Document` interface.
  * This interface is designed to store configuration and connection details
@@ -47,16 +49,21 @@ const BridgeSchema = new Schema<BridgeDocument>({
     },
     user: {
         title: "Utilisateur",
-        description: "Identifiant obtenu lors de l'appairage avec le pont.",
+        description: "Identifiant obtenu lors de l'appairage avec le pont (chiffré dans la base).",
+        format: "password",
+        secret: true,
         type: String,
         required: false
     },
     clientKey: {
         title: "Clé client",
+        format: "password",
+        secret: true,
         type: String,
         required: false
     }
 });
+BridgeSchema.plugin(secretFields);
 
 const Bridge = model<BridgeDocument>('Bridge', BridgeSchema);
 

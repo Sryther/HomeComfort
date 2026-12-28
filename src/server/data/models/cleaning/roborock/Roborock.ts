@@ -4,6 +4,7 @@ import Models from '../../../../lib/xiaomi/models';
 import { MIOT_VACUUMS } from '../../../../lib/xiaomi/vacuum/MiotVacuum';
 import IXiaomiDevice from '../../IXiaomiDevice';
 import { roomField } from "../../room";
+import { secretFields } from "../../../../lib/api/secretFields";
 
 /**
  * Interface representing a Roborock document structure.
@@ -42,7 +43,9 @@ const RoborockSchema = new Schema<RoborockDocument>({
     room: roomField,
     token: {
         title: "Jeton miIO",
-        description: "Jeton de 32 caractères hexadécimaux du robot. Les robots récents ne le donnent plus : il se récupère depuis le compte Xiaomi (par exemple avec Xiaomi Cloud Tokens Extractor).",
+        description: "Jeton de 32 caractères hexadécimaux du robot (chiffré dans la base). Les robots récents ne le donnent plus : il se récupère depuis le compte Xiaomi (par exemple avec Xiaomi Cloud Tokens Extractor).",
+        format: "password",
+        secret: true,
         type: String,
         required: false
     },
@@ -61,6 +64,8 @@ const RoborockSchema = new Schema<RoborockDocument>({
         required: true
     }
 });
+
+RoborockSchema.plugin(secretFields);
 
 const Roborock = model<RoborockDocument>('Roborock', RoborockSchema);
 
