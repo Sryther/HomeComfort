@@ -1,4 +1,5 @@
-import React, { Component, useState } from "react";
+import React, { Component, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import {
     Box,
     Button,
@@ -12,14 +13,16 @@ import {
     DialogContentText,
     DialogTitle,
     Divider,
+    MenuItem,
     Stack,
+    TextField,
     Typography
 } from "@mui/material";
-import { DeleteSweep, ExpandLess, ExpandMore } from "@mui/icons-material";
+import { DeleteSweep, ExpandLess, ExpandMore, FilterAltOff } from "@mui/icons-material";
 import moment from "moment";
 import { toast } from "react-toastify";
 
-import EventApiClient from "../api-client/clients/EventApiClient";
+import EventApiClient, { EventFilters } from "../api-client/clients/EventApiClient";
 import Page from "../ui/page/Page";
 import EmptyState from "../ui/state/EmptyState";
 import EventArguments from "../ui/events/EventArguments";
@@ -114,13 +117,77 @@ function EventRow({ event, devices, scenes, today }: { event: any; devices: Home
     );
 }
 
+const FILTER_NAMES = ["room", "device", "category"] as const;
+
+/** Room, device and kind of action: kept in the address, so that a filtered history can be shared. */
+function HistoryFilters({ devices, filters, onChange }: { devices: HomeDevice[]; filters: EventFilters; onChange: (next: EventFilters) => void }) {
+    const [categories, setCategories] = useState<Array<{ key: string; label: string }>>([]);
+    useEffect(() => {
+        EventApiClient.getInstance().categories().then(setCategories).catch(() => setCategories([]));
+    }, []);
+
+    const rooms = useMemo(() => [...new Set(devices.map((d) => d.room).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")), [devices]);
+    const inRoom = useMemo(
+        () => devices.filter((d) => !filters.room || d.room === filters.room).sort((a, b) => a.name.localeCompare(b.name, "fr")),
+        [devices, filters.room],
+    );
+    const active = FILTER_NAMES.some((name) => filters[name]);
+    const field = { select: true, size: "small" as const, sx: { minWidth: 170, flex: "1 1 170px" } };
+
+    return (
+        <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1.5, alignItems: "center", mb: 3 }} role="search" aria-label="Filtrer l’historique">
+            <TextField {...field} label="Pièce" value={filters.room ?? ""}
+                onChange={(e) => {
+                    const room = e.target.value || undefined;
+                    // A device of another room no longer fits.
+                    const device = devices.find((d) => d.id === filters.device);
+                    onChange({ ...filters, room, device: room && device && device.room !== room ? undefined : filters.device });
+                }}>
+                <MenuItem value="">Toutes les pièces</MenuItem>
+                {rooms.map((room) => <MenuItem key={room} value={room}>{room}</MenuItem>)}
+            </TextField>
+            <TextField {...field} label="Équipement" value={inRoom.some((d) => d.id === filters.device) ? filters.device : ""}
+                onChange={(e) => onChange({ ...filters, device: e.target.value || undefined })}>
+                <MenuItem value="">Tous les équipements</MenuItem>
+                {inRoom.map((d) => <MenuItem key={d.id} value={d.id}>{d.name}{!filters.room && d.room ? ` · ${d.room}` : ""}</MenuItem>)}
+            </TextField>
+            <TextField {...field} label="Type d’action" value={categories.some((c) => c.key === filters.category) ? filters.category : ""}
+                onChange={(e) => onChange({ ...filters, category: e.target.value || undefined })}>
+                <MenuItem value="">Toutes les actions</MenuItem>
+                {categories.map((c) => <MenuItem key={c.key} value={c.key}>{c.label}</MenuItem>)}
+            </TextField>
+            {active && (
+                <Button startIcon={<FilterAltOff />} onClick={() => onChange({})} color="secondary" sx={{ minHeight: 40 }}>
+                    Tout afficher
+                </Button>
+            )}
+        </Stack>
+    );
+}
+
 /** The history needs the devices and routines to name them. */
 export default function HistoryPage() {
     const { devices, scenes } = useHomeData();
-    return <History devices={devices} scenes={scenes} />;
+    const [params, setParams] = useSearchParams();
+    const filters: EventFilters = Object.fromEntries(FILTER_NAMES.map((name) => [name, params.get(name) ?? undefined]).filter(([, v]) => v));
+    const setFilters = (next: EventFilters) => {
+        const query = new URLSearchParams();
+        for (const name of FILTER_NAMES) if (next[name]) query.set(name, next[name]!);
+        setParams(query, { replace: true });
+    };
+    const key = FILTER_NAMES.map((name) => filters[name] ?? "").join("|");
+    return (
+        <History
+            key={key}
+            devices={devices}
+            scenes={scenes}
+            filters={filters}
+            filterBar={<HistoryFilters devices={devices} filters={filters} onChange={setFilters} />}
+        />
+    );
 }
 
-class History extends Component<{ devices: HomeDevice[]; scenes: Scene[] }, State> {
+class History extends Component<{ devices: HomeDevice[]; scenes: Scene[]; filters: EventFilters; filterBar: React.ReactNode }, State> {
     state: State = { events: [], loading: true, isClearOpen: false, clearing: false };
 
     async componentDidMount() {
@@ -129,7 +196,7 @@ class History extends Component<{ devices: HomeDevice[]; scenes: Scene[] }, Stat
 
     async load() {
         try {
-            const events = await EventApiClient.getInstance().latest(300);
+            const events = await EventApiClient.getInstance().latest(300, this.props.filters);
             this.setState({ events });
         } catch {
             // The client already shows a notification.
@@ -170,9 +237,11 @@ class History extends Component<{ devices: HomeDevice[]; scenes: Scene[] }, Stat
                     </Button>
                 }
             >
+                {this.props.filterBar}
                 {loading && <Stack sx={{ alignItems: "center", py: 6 }}><CircularProgress /></Stack>}
-                {!loading && events.length === 0 && (
-                    <EmptyState title="Aucun événement" description="Les actions envoyées par l’application apparaîtront ici pendant un mois." />
+                {!loading && events.length === 0 && (Object.values(this.props.filters).some(Boolean)
+                    ? <EmptyState title="Aucun événement" description="Aucune action du dernier mois ne correspond à ces filtres." />
+                    : <EmptyState title="Aucun événement" description="Les actions envoyées par l’application apparaîtront ici pendant un mois." />
                 )}
                 <Stack spacing={3}>
                     {groupByDay(events).map(([day, dayEvents]) => (

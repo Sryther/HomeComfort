@@ -6,6 +6,13 @@ import _ from "lodash";
  * It provides methods to retrieve event-related data by leveraging the API endpoints.
  * This class extends the AbstractClient, inheriting its error-handling and utility mechanisms.
  */
+/** Filters of the history: the devices of a room, one device, a kind of action. */
+export interface EventFilters {
+    room?: string;
+    device?: string;
+    category?: string;
+}
+
 class EventApiClient extends AbstractClient {
     private static instance: EventApiClient;
     baseUrl = "/event";
@@ -34,13 +41,20 @@ class EventApiClient extends AbstractClient {
      * @return {Promise<any[]>} A promise that resolves to an array of the latest data entries.
      * @throws {Error} Throws an error if the data retrieval fails.
      */
-    async latest(limit: number = 200): Promise<any[]> {
+    async latest(limit: number = 200, filters: EventFilters = {}): Promise<any[]> {
         try {
-            return (await ApiClient.getInstance().get(`${this.baseUrl}/latest?limit=${limit}`)).data;
+            const query = new URLSearchParams({ limit: String(limit) });
+            for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value);
+            return (await ApiClient.getInstance().get(`${this.baseUrl}/latest?${query}`)).data;
         } catch (error: any) {
             super.handleError(error, "Impossible de récupérer l'historique.");
             throw error;
         }
+    }
+
+    /** The kinds of action the history can be filtered by. */
+    async categories(): Promise<Array<{ key: string; label: string }>> {
+        return (await ApiClient.getInstance().get(`${this.baseUrl}/categories`)).data;
     }
 
     /**
