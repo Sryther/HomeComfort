@@ -87,11 +87,23 @@ function deviceChoices(device: HomeDevice): Array<Omit<ActionChoice, "group">> {
                 { key: key("down"), label: `Descendre ${name}`, build: () => post("ProjectionScreenLumene", id, `/api/projection-screen/lumene/${id}/down`, {}, `Descendre ${name}`) },
                 { key: key("up"), label: `Monter ${name}`, build: () => post("ProjectionScreenLumene", id, `/api/projection-screen/lumene/${id}/up`, {}, `Monter ${name}`) },
             ];
-        case "projector":
-            return [
-                { key: key("on"), label: `Allumer ${name}`, build: () => post("VideoProjectorViewsonic", id, `/api/video-projector/viewsonic/${id}/power-on`, {}, `Allumer ${name}`) },
-                { key: key("off"), label: `Éteindre ${name}`, build: () => post("VideoProjectorViewsonic", id, `/api/video-projector/viewsonic/${id}/power-off`, {}, `Éteindre ${name}`) },
+        case "projector": {
+            const path = device.path ?? "/video-projector/viewsonic";
+            const brand = path.split("/").pop() ?? "viewsonic";
+            const type = `VideoProjector${brand.charAt(0).toUpperCase()}${brand.slice(1)}`;
+            const choices = [
+                { key: key("on"), label: `Allumer ${name}`, build: () => post(type, id, `/api${path}/${id}/power-on`, {}, `Allumer ${name}`) },
+                { key: key("off"), label: `Éteindre ${name}`, build: () => post(type, id, `/api${path}/${id}/power-off`, {}, `Éteindre ${name}`) },
             ];
+            // The models driven over the network can also cut the picture.
+            if (brand === "epson") {
+                choices.push(
+                    { key: key("mute"), label: `Couper l’image de ${name}`, build: () => post(type, id, `/api${path}/${id}/mute`, { enabled: true }, `Couper l’image de ${name}`) },
+                    { key: key("unmute"), label: `Rétablir l’image de ${name}`, build: () => post(type, id, `/api${path}/${id}/mute`, { enabled: false }, `Rétablir l’image de ${name}`) },
+                );
+            }
+            return choices;
+        }
         case "vacuum": {
             const route = `/api/cleaning/roborocks/devices/${id}/capabilities/control`;
             return [
@@ -202,8 +214,10 @@ export function describeAction(action: Action, devices: HomeDevice[], scenes: Sc
         if (/\/network\/endpoints\/[^/]+\/wake$/.test(route)) return `Allumer ${name}`;
         if (/\/lumene\/[^/]+\/down$/.test(route)) return `Descendre ${name}`;
         if (/\/lumene\/[^/]+\/up$/.test(route)) return `Monter ${name}`;
-        if (/\/viewsonic\/[^/]+\/power-on$/.test(route)) return `Allumer ${name}`;
-        if (/\/viewsonic\/[^/]+\/power-off$/.test(route)) return `Éteindre ${name}`;
+        if (/\/video-projector\/[^/]+\/[^/]+\/power-on$/.test(route)) return `Allumer ${name}`;
+        if (/\/video-projector\/[^/]+\/[^/]+\/power-off$/.test(route)) return `Éteindre ${name}`;
+        if (/\/video-projector\/[^/]+\/[^/]+\/mute$/.test(route)) return `${args.enabled === false ? "Rétablir" : "Couper"} l’image de ${name}`;
+        if (/\/video-projector\/[^/]+\/[^/]+\/source$/.test(route)) return `Passer ${name} sur l’entrée ${args.source}`;
         if (/\/capabilities\/control$/.test(route)) {
             const sentences: Record<string, string> = {
                 app_start: `Lancer le nettoyage avec ${name}`,

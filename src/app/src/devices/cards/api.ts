@@ -56,11 +56,34 @@ export const screenApi = {
     position: async (id: string): Promise<ScreenPosition> => (await api().get(`/projection-screen/lumene/${id}/position`)).data,
 };
 
+export type ProjectorPower = "on" | "off" | "warming" | "cooling" | "error" | "unknown";
+
+/** The state of a video projector, and what its model allows (GET …/information). */
+export interface ProjectorInformation {
+    brand: string;
+    brandLabel: string;
+    model: string;
+    label: string;
+    connection: "serial" | "network";
+    capabilities: { detailedPower: boolean; sources: boolean; mute: boolean };
+    transitionSeconds: number;
+    power: ProjectorPower;
+    source?: string | null;
+    sources?: { code: string; label: string }[];
+    muted?: boolean | null;
+    lightSourceHours?: number | null;
+    fault?: { code: string; label: string } | null;
+    serialNumber?: string | null;
+    readAt: string;
+}
+
+/** `path`: the API address of the brand (e.g. /video-projector/epson). */
 export const projectorApi = {
-    /** "ON", "OFF" or "UNKNOWN". */
-    state: async (id: string): Promise<string> => String((await api().get(`/video-projector/viewsonic/${id}/state`)).data),
-    powerOn: (id: string) => api().post(`/video-projector/viewsonic/${id}/power-on`),
-    powerOff: (id: string) => api().post(`/video-projector/viewsonic/${id}/power-off`),
+    information: async (path: string, id: string): Promise<ProjectorInformation> => (await api().get(`${path}/${id}/information`)).data,
+    powerOn: (path: string, id: string) => api().post(`${path}/${id}/power-on`),
+    powerOff: (path: string, id: string) => api().post(`${path}/${id}/power-off`),
+    setSource: (path: string, id: string, source: string) => api().post(`${path}/${id}/source`, { source }),
+    setMute: (path: string, id: string, enabled: boolean) => api().post(`${path}/${id}/mute`, { enabled }),
 };
 
 export type VacuumAction = "start" | "pause" | "resume" | "stop" | "dock" | "locate" | "fanSpeed";
