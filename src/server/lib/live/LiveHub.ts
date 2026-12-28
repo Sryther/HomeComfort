@@ -23,7 +23,7 @@ const RULES: { pattern: RegExp; interval: number }[] = [
     { pattern: new RegExp(`^/air/daikin/${ID}/information$`), interval: 5_000 },
     { pattern: new RegExp(`^/light/hue/bridge/${ID}/light/${ID}/state$`), interval: 5_000 },
     { pattern: new RegExp(`^/network/endpoints/${ID}/alive$`), interval: 5_000 },
-    { pattern: new RegExp(`^/video-projector/viewsonic/${ID}/state$`), interval: 10_000 },
+    { pattern: new RegExp(`^/video-projector/(viewsonic|epson)/${ID}/(state|information)$`), interval: 10_000 },
     { pattern: new RegExp(`^/projection-screen/lumene/${ID}/position$`), interval: 10_000 },
     { pattern: new RegExp(`^/cleaning/roborocks/devices/${ID}/capabilities/state$`), interval: 10_000 },
     { pattern: new RegExp(`^/cleaning/roborocks/devices/${ID}/map\\?live=true$`), interval: 10_000 },

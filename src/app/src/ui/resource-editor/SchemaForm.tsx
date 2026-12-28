@@ -192,9 +192,12 @@ function TextStringField({ name, path, schema, required, value, onChange }: Fiel
     const { touch } = useContext(FormContext);
     const error = useFieldError(path);
     const text = value ?? "";
-    const long = typeof text === "string" && (text.length > 80 || text.includes("\n"));
+    const secret = schema.format === "password";
+    const long = !secret && typeof text === "string" && (text.length > 80 || text.includes("\n"));
     return (
         <TextField
+            type={secret ? "password" : undefined}
+            autoComplete={secret ? "new-password" : undefined}
             label={labelOf(name, schema)}
             required={required}
             value={text}
@@ -204,7 +207,7 @@ function TextStringField({ name, path, schema, required, value, onChange }: Fiel
             multiline={long}
             maxRows={long ? 8 : undefined}
             slotProps={{ htmlInput: { spellCheck: schema.format ? false : undefined } }}
-            sx={schema.format ? { "& input": { fontFamily: "monospace" } } : undefined}
+            sx={schema.format && !secret ? { "& input": { fontFamily: "monospace" } } : undefined}
             fullWidth
             size="small"
         />

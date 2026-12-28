@@ -16,6 +16,8 @@ export interface HomeDevice {
     data: Record<string, any>;
     /** Hue lights: their bridge. */
     bridgeId?: string;
+    /** The API address of the device's list (e.g. /video-projector/epson): the brand, for the types with several. */
+    path?: string;
 }
 
 export interface Room {
@@ -53,18 +55,20 @@ const SOURCES: Array<{ kind: DeviceKind; path: string }> = [
     { kind: "computer", path: "/network/endpoints" },
     { kind: "screen", path: "/projection-screen/lumene" },
     { kind: "projector", path: "/video-projector/viewsonic" },
+    { kind: "projector", path: "/video-projector/epson" },
     { kind: "vacuum", path: "/cleaning/roborocks/devices" },
 ];
 
 const asArray = (data: any): any[] => (Array.isArray(data) ? data : []);
 
-const toDevice = (kind: DeviceKind, data: any, bridgeId?: string): HomeDevice => ({
+const toDevice = (kind: DeviceKind, data: any, bridgeId?: string, path?: string): HomeDevice => ({
     kind,
     id: data._id,
     name: data.name || "Sans nom",
     room: String(data.room ?? "").trim(),
     data,
     bridgeId,
+    path,
 });
 
 /** Loads every device; a type that cannot be loaded is left out (and reported). */
@@ -81,7 +85,7 @@ async function loadDevices(): Promise<{ devices: HomeDevice[]; failures: number 
     };
 
     const lists = await Promise.all(SOURCES.map(({ kind, path }) =>
-        safely(async () => asArray((await api.get(path)).data).map((item) => toDevice(kind, item)), [] as HomeDevice[])));
+        safely(async () => asArray((await api.get(path)).data).map((item) => toDevice(kind, item, undefined, path)), [] as HomeDevice[])));
 
     const bridges = await safely(async () => asArray((await api.get("/light/hue/bridge")).data), [] as any[]);
     const lights = await Promise.all(bridges.map((bridge) =>

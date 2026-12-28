@@ -43,7 +43,7 @@ and `notFound`, `badRequest` or `reply` for the expected answers.
 
 `GET /api/live?topics=<route>,<route>…` streams the states of the devices: a topic is the GET route that
 gives a state (`/air/daikin/<id>/information`, `/light/hue/bridge/<b>/light/<id>/state`,
-`/network/endpoints/<id>/alive`, `/video-projector/viewsonic/<id>/state`,
+`/network/endpoints/<id>/alive`, `/video-projector/<brand>/<id>/information`,
 `/projection-screen/lumene/<id>/position`, `/cleaning/roborocks/devices/<id>/capabilities/state` and
 `…/map?live=true`). While a screen follows a topic, the server reads it itself (through its own API,
 every 5 or 10 seconds, less and less often when the device does not answer) and sends
@@ -221,6 +221,47 @@ up, 100 down, null unknown), moving, state ("up", "down", "partial",
 "moving", "unknown"), until?, travelTime, estimated: true }`, and the commands
 answer the same. The last command is kept in the `screenmotions` collection; a
 command given with the screen's own remote is not seen.
+
+### Video projectors
+
+One class per brand, one subclass per model (`lib/video-projector/`): `VideoProjector` says what Helix can
+ask of any projector; the brand gives how to reach it, the model its commands and inputs.
+
+```
+VideoProjector
+├── ViewSonicProjector  serial port (RS-232)  └── ViewSonicPX800HD
+└── EpsonProjector      network (ESC/VP.net)  └── EpsonEHQS100W (and EH-QS100B)
+```
+
+Each brand keeps its collection and its address, `/api/video-projector/<brand>` (`viewsonic`, `epson`), with
+a `projectorModel` field (the projectors saved before it existed are PX800HD). Every brand has the same
+routes; a model that lacks a command answers 400:
+
+- `POST …/:id/power-on`, `POST …/:id/power-off`; `GET …/:id/state`: `ON`, `OFF` or `UNKNOWN` (text, as before).
+- `GET …/:id/information`: `power` (`on`, `off`, `warming`, `cooling`, `error`, `unknown`), `capabilities`
+  (`sources`, `mute`, `detailedPower`) and, by model, `source`, `sources`, `muted`, `lightSourceHours`,
+  `fault`, `serialNumber`.
+- `POST …/:id/source` `{ source }` (an input code from `sources`), `POST …/:id/mute` `{ enabled }`.
+- `GET /api/video-projector/models`: the models known, and what each allows.
+
+A new model: a subclass of its brand's class (`lib/video-projector/<brand>/`), listed in
+`lib/video-projector/models.ts` and in the `projectorModel` list of the brand's schema. A new brand: its
+class, its Mongoose model (with `videoProjectorFields()`), `projectorRouter()` in
+`api/video-projector/<brand>/`, and its address in the app (`home/homeDevices.ts`).
+
+#### Epson (EH-QS100W)
+
+ESC/VP21 commands over the network (ESC/VP.net, TCP port 3629): `{ name, host, port?, password?, projectorModel }`.
+One connection at a time per projector: Helix waits for its own, and tries again when the projector is busy.
+A power command answers within 4 seconds (the projector only acknowledges once warmed up or cooled down);
+meanwhile the state says `warming` or `cooling`. The inputs are read from the projector (`SOURCELIST?`).
+
+On the projector (to check against its guide):
+- network settings: command communication allowed over the network (on recent models, "Command
+  communication": *Compatible*, as Helix does not use the Digest-authenticated API);
+- standby: network kept on (« Mode veille : Communication activée »), else it cannot be turned on by Helix;
+- `password`: only if the projector asks for one (status "password required"); it is stored as it is in
+  the database, like the other device settings.
 
 ### Daikin air conditioners
 
