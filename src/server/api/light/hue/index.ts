@@ -8,7 +8,8 @@ import { describe, describeRouter } from "../../../lib/api/openapi";
 const bridgeRouter = describeRouter(express.Router(), { tag: "Lights - Hue bridges" });
 bridgeRouter.get('/discover', describe(Actions.discoverBridge, {
     summary: "Discover the Hue bridges on the network, pair with them and import their lights",
-    description: "Press the Link button of the bridge before calling this route.",
+    description: "Press the Link button of the bridge before calling this route. The bridges are looked for on the local network (mDNS), then through the Philips service; `ip` pairs the bridge at that address.",
+    query: [{ name: "ip", description: "IPv4 address of the bridge, when it is not found" }],
     responses: {
         "201": { description: "Discovered bridges and their lights" },
         "204": { description: "No bridge found" },
