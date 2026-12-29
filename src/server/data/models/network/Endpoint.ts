@@ -3,6 +3,7 @@ import { isMACAddress } from 'is-mac-address';
 import {Document, model, Schema} from 'mongoose';
 import { roomField } from "../room";
 import { softDelete } from "../../../lib/api/softDelete";
+import { secretFields } from "../../../lib/api/secretFields";
 
 /**
  * Represents a network endpoint document with IPv4, IPv6 addresses, gateways, and other related properties.
@@ -16,6 +17,8 @@ import { softDelete } from "../../../lib/api/softDelete";
  * - `gateway6` (optional): The IPv6 address of the gateway for this endpoint.
  * - `port`: The port number associated with the endpoint.
  * - `mac`: The MAC address of the endpoint.
+ * - `shutdownPort` (optional): The HTTP port of the shutdown service on the endpoint.
+ * - `shutdownToken` (optional): The Bearer token of that service, encrypted with HELIX_SECRET.
  */
 export interface EndpointDocument extends Document {
     name: string,
@@ -25,7 +28,9 @@ export interface EndpointDocument extends Document {
     gateway4?: string,
     gateway6?: string,
     port: number,
-    mac: string
+    mac: string,
+    shutdownPort?: number,
+    shutdownToken?: string
 }
 
 /**
@@ -97,8 +102,25 @@ const EndpointSchema = new Schema<EndpointDocument>({
         type: String,
         validate: isMACAddress,
         required: true
+    },
+    shutdownPort: {
+        title: "Port du service d’arrêt",
+        min: 1,
+        max: 65535,
+        description: "Port HTTP du service qui éteint l’ordinateur (GET /status, puis POST /shutdown), sur l’adresse IPv4, à défaut IPv6. Vide : pas d’arrêt depuis Helix.",
+        type: Number,
+        required: false
+    },
+    shutdownToken: {
+        title: "Jeton du service d’arrêt",
+        description: "Envoyé en « Authorization: Bearer » au service d’arrêt. Chiffré avec HELIX_SECRET, jamais réaffiché. Vide si le service n’en demande pas.",
+        type: String,
+        format: "password",
+        secret: true,
+        required: false
     }
 });
+EndpointSchema.plugin(secretFields);
 
 EndpointSchema.plugin(softDelete);
 

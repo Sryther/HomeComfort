@@ -36,6 +36,8 @@ export const lightApi = {
 export const computerApi = {
     alive: async (id: string): Promise<boolean> => (await api().get(`/network/endpoints/${id}/alive`)).data === true,
     wake: (id: string) => api().post(`/network/endpoints/${id}/wake`),
+    /** Through the shutdown service of the computer (GET /status, then POST /shutdown, by the server). */
+    shutdown: (id: string) => api().post(`/network/endpoints/${id}/shutdown`),
 };
 
 /** Where the screen is, estimated by the server from the last command (the screen does not report it). */

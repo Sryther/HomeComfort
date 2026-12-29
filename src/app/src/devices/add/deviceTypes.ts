@@ -112,13 +112,13 @@ export const DEVICE_TYPES: DeviceType[] = [
     {
         kind: "computer",
         label: "Ordinateur",
-        description: "Allumé à distance (Wake-on-LAN)",
+        description: "Allumé à distance (Wake-on-LAN), éteint par son service d’arrêt",
         models: [{
             key: "wol",
             label: "Wake-on-LAN",
             path: "/network/endpoints",
             defaultName: "Ordinateur",
-            hint: "Activez le Wake-on-LAN dans le BIOS et dans les réglages de la carte réseau. L’adresse MAC se lit dans les réglages réseau de l’ordinateur.",
+            hint: "Activez le Wake-on-LAN dans le BIOS et dans les réglages de la carte réseau. L’adresse MAC se lit dans les réglages réseau de l’ordinateur. Pour l’éteindre depuis Helix, renseignez le port de son service d’arrêt (GET /status, POST /shutdown) et, s’il en demande un, son jeton.",
             untested: "L’ordinateur sera réveillé à la première commande « Allumer ».",
         }],
     },

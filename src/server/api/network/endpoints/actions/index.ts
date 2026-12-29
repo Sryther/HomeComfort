@@ -3,8 +3,9 @@ import ping from 'ping';
 import {Request, Response, NextFunction} from "express";
 
 import Endpoint from "../../../../data/models/network/Endpoint";
-import { notFound, sendError } from "../../../../lib/api/errors";
+import { badRequest, notFound, sendError } from "../../../../lib/api/errors";
 import { log } from "../../../../lib/logger";
+import { shutDown } from "../../../../lib/network/shutdownService";
 
 const SCOPE = "NETWORK";
 
@@ -96,4 +97,27 @@ const isAlive = async (req: Request, res: Response, next: NextFunction): Promise
     }
 }
 
-export { wake, isAlive };
+/**
+ * Turns the endpoint off through its shutdown service: `GET /status` first, to
+ * check that it listens (and accepts the token), then `POST /shutdown`, on the
+ * IPv4 address (else IPv6) and the `shutdownPort` of the endpoint, with
+ * `Authorization: Bearer <shutdownToken>` when a token is saved.
+ */
+const shutdown = async (req: Request, res: Response, next: NextFunction): Promise<Response> => {
+    try {
+        const endpoint = await Endpoint.findById(req.params.id);
+        if (!endpoint) return notFound(res, "Équipement réseau introuvable.");
+
+        const host = endpoint.ip4 || endpoint.ip6;
+        if (!host) return badRequest(res, "Renseignez l’adresse IPv4 ou IPv6 de l’équipement pour pouvoir l’éteindre.");
+        if (!endpoint.shutdownPort) return badRequest(res, "Renseignez le port du service d’arrêt dans l’équipement pour pouvoir l’éteindre.");
+
+        log.info(SCOPE, `Shutting down ${endpoint.name ?? endpoint._id} through its shutdown service (port ${endpoint.shutdownPort}${endpoint.shutdownToken ? ", with a token" : ""}).`);
+        await shutDown({ host, port: endpoint.shutdownPort, token: endpoint.shutdownToken || undefined });
+        return res.status(200).json({ message: "Arrêt demandé." });
+    } catch (error: any) {
+        return sendError(res, SCOPE, error, "Impossible d’éteindre cet équipement.");
+    }
+};
+
+export { wake, isAlive, shutdown };
