@@ -4,6 +4,7 @@ import Light from "../../../data/models/light/hue/Light";
 import * as Actions from "./actions";
 import CRUDRouting from "../../../lib/api/CRUDRouting";
 import { describe, describeRouter } from "../../../lib/api/openapi";
+import { withDeleted } from "../../../lib/api/softDelete";
 
 const bridgeRouter = describeRouter(express.Router(), { tag: "Lights - Hue bridges" });
 bridgeRouter.get('/discover', describe(Actions.discoverBridge, {
@@ -21,11 +22,14 @@ bridgeRouter.get('/:id/configuration', describe(Actions.getBridgeConfiguration, 
 }));
 
 const lightRouter = describeRouter(express.Router({mergeParams: true}), { tag: "Lights - Hue lights" });
-const lightHandlers = new CRUDRouting.CRUDRouter<typeof Light>(Light).handlers();
+const lightCrud = new CRUDRouting.CRUDRouter<typeof Light>(Light, { scope: (req) => ({ bridge: req.params.idBridge }) });
+const lightHandlers = lightCrud.handlers();
 lightRouter.get("/schema", lightHandlers.schema);
+CRUDRouting.addTrashRoutes(lightCrud, lightRouter);
 lightRouter.get("/", describe(Actions.getLights, { summary: "List the lights of a bridge" }));
 lightRouter.get("/:id", describe(Actions.getLight, { summary: "Get a light" }));
 lightRouter.put("/:id", lightHandlers.update);
+lightRouter.delete("/:id", lightHandlers.remove);
 lightRouter.get("/:id/history", lightHandlers.history);
 lightRouter.post("/:id/history/:versionId/restore", lightHandlers.restore);
 lightRouter.get("/:id/state", describe(Actions.getLightState, { summary: "Read the state of a light" }));
@@ -46,7 +50,10 @@ lightRouter.post("/:id/state", describe(Actions.setLightState, {
 
 bridgeRouter.use('/:idBridge/light', lightRouter);
 
-CRUDRouting.createRouter(new CRUDRouting.CRUDRouter<typeof Bridge>(Bridge), bridgeRouter);
+CRUDRouting.createRouter(new CRUDRouting.CRUDRouter<typeof Bridge>(Bridge, {
+    // Its lights go with it.
+    onPurged: async (bridge) => { await Light.deleteMany(withDeleted({ bridge: bridge._id })); },
+}), bridgeRouter);
 const mainRouter = express.Router();
 
 mainRouter.use('/bridge', bridgeRouter);

@@ -2,6 +2,7 @@ import { isIPv4, isIPv6 } from 'node:net';
 import { isMACAddress } from 'is-mac-address';
 import {Document, model, Schema} from 'mongoose';
 import { roomField } from "../room";
+import { softDelete } from "../../../lib/api/softDelete";
 
 /**
  * Represents a network endpoint document with IPv4, IPv6 addresses, gateways, and other related properties.
@@ -98,6 +99,8 @@ const EndpointSchema = new Schema<EndpointDocument>({
         required: true
     }
 });
+
+EndpointSchema.plugin(softDelete);
 
 const Endpoint = model<EndpointDocument>('Endpoint', EndpointSchema);
 

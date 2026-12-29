@@ -1,5 +1,6 @@
 import { Document, model, Schema } from 'mongoose';
 import { roomField } from "../../room";
+import { softDelete } from "../../../../lib/api/softDelete";
 
 /**
  * LumeneDocument is an interface that extends the base Document interface.
@@ -53,6 +54,8 @@ const LumeneSchema = new Schema<LumeneDocument>({
         default: 30
     }
 });
+
+LumeneSchema.plugin(softDelete);
 
 const Lumene = model<LumeneDocument>('Lumene', LumeneSchema);
 

@@ -45,6 +45,26 @@ class ResourceApiClient {
     async restore(path: string, id: string, versionId: string): Promise<AxiosResponse> {
         return ApiClient.getInstance().post(`/${path}/${id}/history/${versionId}/restore`);
     }
+
+    /** Moves a device to the trash (it can be restored). */
+    async remove(path: string, id: string): Promise<AxiosResponse> {
+        return ApiClient.getInstance().delete(`/${path}/${id}`);
+    }
+
+    /** The devices of a list in the trash, most recently deleted first. */
+    async trash(path: string): Promise<AxiosResponse<any[]>> {
+        return ApiClient.getInstance().get(`/${path}/trash`);
+    }
+
+    /** Takes a device out of the trash. */
+    async untrash(path: string, id: string): Promise<AxiosResponse> {
+        return ApiClient.getInstance().post(`/${path}/trash/${id}/restore`);
+    }
+
+    /** Deletes for good a device of the trash. */
+    async purge(path: string, id: string): Promise<AxiosResponse> {
+        return ApiClient.getInstance().delete(`/${path}/trash/${id}`);
+    }
 }
 
 export default ResourceApiClient;

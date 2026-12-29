@@ -1,5 +1,6 @@
 import {Document, model, Schema, Types} from 'mongoose';
 import { roomField } from "../../room";
+import { softDelete } from "../../../../lib/api/softDelete";
 
 /**
  * Represents a light document that extends the base `Document` interface.
@@ -66,6 +67,8 @@ const LightSchema = new Schema<LightDocument>({
         required: false
     }
 });
+
+LightSchema.plugin(softDelete);
 
 const Light = model<LightDocument>('Light', LightSchema);
 

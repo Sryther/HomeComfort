@@ -2,6 +2,7 @@ import {Document, model, Schema} from 'mongoose';
 import { isIPv4, isIPv6 } from 'node:net';
 
 import { secretFields } from "../../../../lib/api/secretFields";
+import { softDelete } from "../../../../lib/api/softDelete";
 
 /**
  * Represents a bridge document that extends the base `Document` interface.
@@ -64,6 +65,8 @@ const BridgeSchema = new Schema<BridgeDocument>({
     }
 });
 BridgeSchema.plugin(secretFields);
+
+BridgeSchema.plugin(softDelete);
 
 const Bridge = model<BridgeDocument>('Bridge', BridgeSchema);
 

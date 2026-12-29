@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+    Alert,
     Box,
     Button,
     ButtonBase,
@@ -8,6 +9,7 @@ import {
     Dialog,
     DialogActions,
     DialogContent,
+    DialogContentText,
     DialogTitle,
     Divider,
     Drawer,
@@ -18,11 +20,13 @@ import {
     useMediaQuery,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { Edit, Tune, WifiOff } from "@mui/icons-material";
+import { DeleteOutlined, Edit, Tune, WifiOff } from "@mui/icons-material";
 
 import ResourceEditorDialog, { EditableResource } from "../../ui/resource-editor/ResourceEditorDialog";
 import { Reach } from "./hooks";
 import { useServerReachable } from "../../comfort/useServerReachable";
+import { trashDevice } from "../../home/trashActions";
+import { errorMessage } from "./api";
 
 /** How the state of a device is shown: its color follows its meaning. */
 export type Tone = "on" | "off" | "busy" | "offline" | "neutral";
@@ -117,12 +121,29 @@ function DetailsSheet({ open, onClose, title, subtitle, children, actions }: {
 export default function DeviceCard({ icon, name, room, status, reach, headerAction, children, actions, details }: DeviceCardProps) {
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [editorOpen, setEditorOpen] = useState(false);
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
     const serverReachable = useServerReachable();
     const offline = reach === "offline";
     // When the server itself does not answer, the device is not to blame.
     const shownStatus: DeviceStatus = offline
         ? { text: serverReachable ? "Injoignable" : "En attente du serveur", tone: "offline" }
         : status;
+
+    const remove = async () => {
+        setDeleting(true);
+        setDeleteError(null);
+        try {
+            // The card goes away with the reload of the list.
+            await trashDevice(details.resource.path, details.resource.id, name);
+            setConfirmDelete(false);
+        } catch (error) {
+            setDeleteError(errorMessage(error, "Le serveur a refusé la suppression."));
+        } finally {
+            setDeleting(false);
+        }
+    };
 
     return (
         <Card
@@ -204,6 +225,10 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                 }
                 actions={
                     <>
+                        <Button color="error" startIcon={<DeleteOutlined />} sx={{ mr: "auto" }}
+                                onClick={() => { setDetailsOpen(false); setDeleteError(null); setConfirmDelete(true); }}>
+                            Supprimer
+                        </Button>
                         <Button startIcon={<Edit />} onClick={() => { setDetailsOpen(false); setEditorOpen(true); }}>Modifier</Button>
                         <Button variant="contained" onClick={() => setDetailsOpen(false)}>Fermer</Button>
                     </>
@@ -240,6 +265,23 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                     onClose={() => setEditorOpen(false)}
                 />
             )}
+
+            <Dialog open={confirmDelete} onClose={deleting ? undefined : () => setConfirmDelete(false)} maxWidth="xs">
+                <DialogTitle>Supprimer « {name} » ?</DialogTitle>
+                <DialogContent>
+                    <DialogContentText>
+                        L’équipement est mis à la corbeille : il disparaît de l’accueil, et les routines et les programmes
+                        ne le commandent plus. Vous pourrez le restaurer depuis la corbeille, avec sa configuration.
+                    </DialogContentText>
+                    {deleteError && <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>}
+                </DialogContent>
+                <DialogActions>
+                    <Button color="secondary" onClick={() => setConfirmDelete(false)} disabled={deleting}>Annuler</Button>
+                    <Button variant="contained" color="error" onClick={remove} disabled={deleting} startIcon={<DeleteOutlined />}>
+                        Mettre à la corbeille
+                    </Button>
+                </DialogActions>
+            </Dialog>
         </Card>
     );
 }

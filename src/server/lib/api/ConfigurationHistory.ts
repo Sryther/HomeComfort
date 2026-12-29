@@ -6,7 +6,7 @@ import ConfigurationVersion, { ConfigurationVersionDocument } from "../../data/m
 export const MAX_VERSIONS = 3;
 
 /** Fields that are never part of a configuration. */
-const TECHNICAL_FIELDS = ["_id", "__v"];
+const TECHNICAL_FIELDS = ["_id", "__v", "deletedAt"];
 
 /** Returns the configuration of a document: its fields, without the technical ones. */
 export function snapshotOf(document: any): Record<string, any> {

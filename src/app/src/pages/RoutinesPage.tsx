@@ -6,16 +6,19 @@ import Page from "../ui/page/Page";
 import EmptyState from "../ui/state/EmptyState";
 import ResourceEditorDialog from "../ui/resource-editor/ResourceEditorDialog";
 import { HomeDevice, useHomeData } from "../home/homeDevices";
+import { useTrash } from "../home/trash";
 import { useSceneRunner } from "../home/routines";
-import { describeAction, runSceneAction, Scene, sceneRoute } from "../automation/actions";
+import { describeAction, isAboutTrashedDevice, runSceneAction, Scene, sceneRoute } from "../automation/actions";
 import ScheduleWizard, { Schedule } from "../automation/ScheduleWizard";
 import RoutineBuilder from "../automation/RoutineBuilder";
 import { useSchedules } from "../automation/schedules";
 import { describeCron, formatNextRun } from "../automation/when";
 
-function RoutineCard({ scene, devices, scenes, schedules, onSchedule, onEdit, onVersions }: {
+function RoutineCard({ scene, devices, trashed, scenes, schedules, onSchedule, onEdit, onVersions }: {
     scene: Scene;
     devices: HomeDevice[];
+    /** The devices in the trash: their actions are left out. */
+    trashed: HomeDevice[];
     scenes: Scene[];
     schedules: Schedule[];
     onSchedule: () => void;
@@ -42,9 +45,15 @@ function RoutineCard({ scene, devices, scenes, schedules, onSchedule, onEdit, on
                 <Typography variant="body2" sx={{ color: "text.secondary", flexGrow: 1 }}>Cette routine ne contient encore aucune action.</Typography>
             ) : (
                 <Box component="ol" sx={{ m: 0, pl: 3, flexGrow: 1, "& li": { py: 0.25 } }}>
-                    {actions.map((action, index) => (
-                        <Typography component="li" variant="body1" key={action._id ?? index} sx={{ overflowWrap: "break-word" }}>{describeAction(action, devices, scenes)}</Typography>
-                    ))}
+                    {actions.map((action, index) => {
+                        const inTrash = isAboutTrashedDevice(action, devices, trashed);
+                        return (
+                            <Typography component="li" variant="body1" key={action._id ?? index} sx={{ overflowWrap: "break-word", color: inTrash ? "text.secondary" : undefined }}>
+                                {describeAction(action, inTrash ? trashed : devices, scenes)}
+                                {inTrash && <Typography component="span" variant="body2" sx={{ color: "text.secondary" }}> · équipement à la corbeille, action ignorée</Typography>}
+                            </Typography>
+                        );
+                    })}
                 </Box>
             )}
 
@@ -88,6 +97,7 @@ function RoutineCard({ scene, devices, scenes, schedules, onSchedule, onEdit, on
 
 export default function RoutinesPage() {
     const { devices, scenes, loading, failures } = useHomeData();
+    const { devices: trashed } = useTrash();
     const { schedules } = useSchedules();
     const [scheduling, setScheduling] = useState<Scene | null>(null);
     const [editing, setEditing] = useState<Scene | null>(null);
@@ -116,6 +126,7 @@ export default function RoutinesPage() {
                         key={scene._id}
                         scene={scene}
                         devices={devices}
+                        trashed={trashed}
                         scenes={scenes}
                         schedules={schedules}
                         onSchedule={() => setScheduling(scene)}

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Button, Chip, Skeleton, Stack, Typography } from "@mui/material";
-import { Add, SwapVert } from "@mui/icons-material";
+import { Add, DeleteOutlined, SwapVert } from "@mui/icons-material";
 
 import Page from "../ui/page/Page";
 import EmptyState from "../ui/state/EmptyState";
@@ -12,6 +12,8 @@ import RoutineBuilder from "../automation/RoutineBuilder";
 import SummaryBar from "../home/SummaryBar";
 import OrganizeDialog from "../home/OrganizeDialog";
 import { KeepAwakeSwitch } from "../comfort/KeepAwakeContext";
+import TrashDialog from "../home/TrashDialog";
+import { useTrash } from "../home/trash";
 
 /** The room shown, kept between visits (a wall tablet usually stays on one room). */
 const ROOM_FILTER_KEY = "helix.home.room";
@@ -77,6 +79,8 @@ export default function HomePage() {
     const [organizing, setOrganizing] = useState(false);
     const [adding, setAdding] = useState(false);
     const [creatingRoutine, setCreatingRoutine] = useState(false);
+    const trash = useTrash();
+    const [trashOpen, setTrashOpen] = useState(false);
     const { ref: roomsGrid, columns } = useColumns();
     const { ref: roomTabs, edges } = useScrollEdges();
     const [filter, setFilter] = useState<string>(() => localStorage.getItem(ROOM_FILTER_KEY) ?? ALL_ROOMS);
@@ -207,6 +211,17 @@ export default function HomePage() {
                 })}
             </Box>
 
+            {/* Discreet: only when something was deleted. */}
+            {trash.devices.length > 0 && (
+                <Stack direction="row" sx={{ justifyContent: "flex-end", mt: 4 }}>
+                    <Button size="small" color="inherit" startIcon={<DeleteOutlined />} onClick={() => setTrashOpen(true)}
+                            sx={{ color: "text.secondary" }}>
+                        Corbeille ({trash.devices.length})
+                    </Button>
+                </Stack>
+            )}
+
+            <TrashDialog open={trashOpen} onClose={() => setTrashOpen(false)} devices={trash.devices} loading={trash.loading} />
             <RoutineBuilder open={creatingRoutine} onClose={() => setCreatingRoutine(false)} devices={devices} scenes={scenes} />
             <AddDeviceDialog open={adding} onClose={() => setAdding(false)} defaultRoom={filter !== ALL_ROOMS && filter !== NO_ROOM_LABEL ? filter : undefined} />
             <OrganizeDialog open={organizing} onClose={() => setOrganizing(false)} devices={devices} order={order} onSaved={setOrder} />

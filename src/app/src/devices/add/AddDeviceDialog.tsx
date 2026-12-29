@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     Alert, Box, Button, ButtonBase, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
-    List, ListItemButton, ListItemText, Stack, TextField, Typography, useMediaQuery, useTheme,
+    List, ListItem, ListItemButton, ListItemText, Stack, TextField, Typography, useMediaQuery, useTheme,
 } from "@mui/material";
-import { AcUnit, ArrowBack, CheckCircle, CleaningServices, Computer, Fullscreen, Lightbulb, Search, Theaters, WarningAmber } from "@mui/icons-material";
+import { AcUnit, ArrowBack, CheckCircle, CleaningServices, Computer, Fullscreen, Lightbulb, Restore, Search, Theaters, WarningAmber } from "@mui/icons-material";
 
 import ApiClient from "../../api-client";
 import { DeviceKind } from "../../home/homeDevices";
@@ -12,6 +12,7 @@ import { FieldErrors, FieldPath, JsonSchema, newValueFor, propertiesOf, toPayloa
 import { notifyResourceUpdated } from "../../ui/resource-editor/resourceEvents";
 import { errorMessage } from "../cards/api";
 import XiaomiAccountDialog from "../cards/XiaomiAccountDialog";
+import { restoreDevice } from "../../home/trashActions";
 import { DEVICE_TYPES, DeviceModel, DeviceType, discover, Found } from "./deviceTypes";
 
 const ICONS: Record<DeviceKind, React.ReactElement> = {
@@ -288,7 +289,19 @@ export default function AddDeviceDialog({ open, onClose, defaultRoom }: { open: 
                             )}
                             {!searching && fresh.length > 0 && (
                                 <List disablePadding aria-label="Trouvés">
-                                    {fresh.map((f) => (
+                                    {fresh.map((f) => f.trashed ? (
+                                        // Deleted earlier: restoring it brings back its configuration (token, room, routines).
+                                        <ListItem key={`${f.label}-${f.detail}`} sx={{ borderRadius: 2, border: 1, borderColor: "divider", mb: 1, minHeight: 56, gap: 1, flexWrap: "wrap" }}>
+                                            <ListItemText primary={f.label} secondary={`« ${f.trashed.name} » est dans la corbeille${f.detail ? ` · ${f.detail}` : ""}`} sx={{ minWidth: 180 }} />
+                                            <Stack direction="row" spacing={1} sx={{ ml: "auto" }}>
+                                                <Button size="small" onClick={() => openForm(model, f.values, f.cloudDid)}>Ajouter à nouveau</Button>
+                                                <Button size="small" variant="contained" startIcon={<Restore />}
+                                                        onClick={async () => { if (await restoreDevice(f.trashed!.path, f.trashed!.id, f.trashed!.name)) onClose(); }}>
+                                                    Restaurer
+                                                </Button>
+                                            </Stack>
+                                        </ListItem>
+                                    ) : (
                                         <ListItemButton key={`${f.label}-${f.detail}`} onClick={() => openForm(model, f.values, f.cloudDid)} sx={{ borderRadius: 2, border: 1, borderColor: "divider", mb: 1, minHeight: 56 }}>
                                             <ListItemText primary={f.label} secondary={f.detail} />
                                         </ListItemButton>

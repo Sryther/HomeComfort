@@ -167,13 +167,18 @@ export function matchChoice(action: Action, choices: ActionChoice[]): { choice: 
 const OBJECT_ID = /[0-9a-fA-F]{24}/g;
 
 /** The device an action is about: the last identifier of its route that is a known device. */
-function findDevice(action: Action, devices: HomeDevice[]): HomeDevice | undefined {
+export function findDevice(action: Action, devices: HomeDevice[]): HomeDevice | undefined {
     const ids = [...(action.route.match(OBJECT_ID) ?? []), action.deviceId].reverse();
     for (const id of ids) {
         const device = devices.find((d) => d.id === id);
         if (device) return device;
     }
     return undefined;
+}
+
+/** Whether an action is about a device of the trash (left out when the routine or the schedule runs). */
+export function isAboutTrashedDevice(action: Action, devices: HomeDevice[], trashed: HomeDevice[]): boolean {
+    return findDevice(action, devices) === undefined && findDevice(action, trashed) !== undefined;
 }
 
 /**
@@ -203,6 +208,9 @@ export function describeAction(action: Action, devices: HomeDevice[], scenes: Sc
         // Edition of the device itself (".../<id>" or ".../<id>/history/<version>/restore").
         if (verb === "PUT" && new RegExp(`/${device!.id}/?$`).test(route)) return `Modifier la configuration de ${name}`;
         if (/\/history\/[^/]+\/restore$/.test(route)) return `Restaurer une configuration de ${name}`;
+        if (/\/trash\/[^/]+\/restore$/.test(route)) return `Restaurer ${name} depuis la corbeille`;
+        if (verb === "DELETE" && /\/trash\/[^/]+$/.test(route)) return `Supprimer définitivement ${name}`;
+        if (verb === "DELETE" && new RegExp(`/${device!.id}/?$`).test(route)) return `Mettre ${name} à la corbeille`;
         if (/\/air\/daikin\/[^/]+\/set-values$/.test(route)) {
             if (args.specialMode) {
                 const labels: Record<string, string> = { POWERFUL: "le mode Puissant", ECONO: "le mode Éco", STREAMER: "la purification" };
@@ -252,6 +260,10 @@ export function describeAction(action: Action, devices: HomeDevice[], scenes: Sc
         }
         if (action.description) return `${action.description} (${name})`;
     }
+
+    // A device deleted for good: its name is no longer known.
+    if (/\/trash\/[0-9a-fA-F]{24}\/restore$/.test(route)) return "Restaurer un équipement depuis la corbeille";
+    if (verb === "DELETE" && /\/trash\/[0-9a-fA-F]{24}$/.test(route)) return "Supprimer définitivement un équipement";
 
     if (action.description) return action.description;
     return `${verb} ${route}`;
