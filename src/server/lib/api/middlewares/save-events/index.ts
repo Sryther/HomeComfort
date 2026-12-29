@@ -12,7 +12,10 @@ const SECRET_FIELDS = ["password", "passwd", "code", "token", "ticket", "ssecuri
 /** Requests that are not recorded at all: the sign-in to the Xiaomi account, the notification subscriptions. */
 const isPrivateRequest = (path: string) => /^\/api\/(xiaomi\/cloud|notifications)(\/|$)/.test(path);
 
-const withoutSecrets = (body: any) => _.omitBy(Object.assign({}, body), (_value, key) => SECRET_FIELDS.includes(key));
+/** Also any field named like a secret (e.g. `shutdownToken`). */
+const SECRET_NAME = /(token|password|secret)$/i;
+
+const withoutSecrets = (body: any) => _.omitBy(Object.assign({}, body), (_value, key) => SECRET_FIELDS.includes(key) || SECRET_NAME.test(key));
 
 const saveEventsInterceptor = async (req: HelixRequest, res: Response, next: NextFunction) => {
     try {

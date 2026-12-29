@@ -38,7 +38,7 @@ export const EVENT_CATEGORIES: Record<string, { label: string; filter: Record<st
         label: "Allumer ou éteindre",
         filter: {
             $or: [
-                route("/(power-on|power-off|wake)$"),
+                route("/(power-on|power-off|wake|shutdown)$"),
                 { ...route("/(set-values|state)$"), "args.power": { $exists: true } },
             ],
         },

@@ -31,7 +31,7 @@ Optional: `LOG_LEVEL` (`DEBUG`, `INFO`, `WARN`, `ERROR`; `INFO` by default), and
 ### Devices' secrets
 
 The fields of the models marked `secret: true` (the Epson `password`, the Hue
-bridge `user` and `clientKey`, the robot `token`) are encrypted with
+bridge `user` and `clientKey`, the robot `token`, the endpoint `shutdownToken`) are encrypted with
 `HELIX_SECRET` (AES-256-GCM, `lib/api/secretFields.ts`) before they are saved,
 in the devices and in their configuration history. At startup, the values still
 in clear are encrypted. The API never gives them: it answers `••••••••` (in the
@@ -328,6 +328,24 @@ On the projector (EH-QS100 user's guide):
 - Operation > **Standby Mode: Communication On**, else the projector cannot be turned on over the network.
 - Its inputs: HDMI1, HDMI2 and USB (Content Playback), read from the projector. The projector also speaks
   PJLink Class 2 (port 4352, PJLink Password): not used by Helix, ESC/VP21 gives more (state, inputs, faults).
+
+### Computers (network endpoints)
+
+`POST /api/network/endpoints/:id/wake` sends a Wake-on-LAN magic packet (UDP, `port`, 7 by default, to
+`gateway4`/`gateway6`, else the broadcast address); `GET …/alive` pings `ip4` (else `ip6`).
+
+`POST /api/network/endpoints/:id/shutdown` turns the computer off through a shutdown service running on it,
+an HTTP server on `ip4` (else `ip6`) and `shutdownPort`:
+
+1. `GET /status`: the service must answer `2xx`, else nothing is sent (`503` if it does not answer within
+   3 s, `502` if it refuses);
+2. `POST /shutdown`: `200` `{ message }` once the service answered `2xx` (`504` without an answer within 5 s).
+
+With a `shutdownToken`, both requests carry `Authorization: Bearer <token>`; a `401`/`403` is answered with
+a message about the token. The token is encrypted with `HELIX_SECRET` and never given by the API (see
+Devices' secrets); redirections are not followed, so it goes to that address only, and nothing of the
+service's answers is passed on. The requests are plain HTTP: on a network you don't trust, put the service
+behind a TLS proxy. `400` when the endpoint has no address or no `shutdownPort`.
 
 ### Daikin air conditioners
 

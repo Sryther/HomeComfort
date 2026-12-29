@@ -87,7 +87,11 @@ export function deviceChoices(device: HomeDevice, extras: ChoiceExtras = {}): Ar
             ];
         }
         case "computer":
-            return [{ key: key("wake"), label: `Allumer ${name}`, build: () => post("NetworkEndpoint", id, `/api/network/endpoints/${id}/wake`, {}, `Allumer ${name}`) }];
+            return [
+                { key: key("wake"), label: `Allumer ${name}`, build: () => post("NetworkEndpoint", id, `/api/network/endpoints/${id}/wake`, {}, `Allumer ${name}`) },
+                // Only once its shutdown service is set.
+                ...(device.data?.shutdownPort ? [{ key: key("shutdown"), label: `Éteindre ${name}`, build: () => post("NetworkEndpoint", id, `/api/network/endpoints/${id}/shutdown`, {}, `Éteindre ${name}`) }] : []),
+            ];
         case "screen":
             return [
                 { key: key("down"), label: `Descendre ${name}`, build: () => post("ProjectionScreenLumene", id, `/api/projection-screen/lumene/${id}/down`, {}, `Descendre ${name}`) },
@@ -236,6 +240,7 @@ export function describeAction(action: Action, devices: HomeDevice[], scenes: Sc
             return `Allumer ${name}`;
         }
         if (/\/network\/endpoints\/[^/]+\/wake$/.test(route)) return `Allumer ${name}`;
+        if (/\/network\/endpoints\/[^/]+\/shutdown$/.test(route)) return `Éteindre ${name}`;
         if (/\/lumene\/[^/]+\/down$/.test(route)) return `Descendre ${name}`;
         if (/\/lumene\/[^/]+\/up$/.test(route)) return `Monter ${name}`;
         if (/\/video-projector\/[^/]+\/[^/]+\/power-on$/.test(route)) return `Allumer ${name}`;
