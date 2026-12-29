@@ -27,6 +27,7 @@ import Page from "../ui/page/Page";
 import EmptyState from "../ui/state/EmptyState";
 import EventArguments from "../ui/events/EventArguments";
 import { HomeDevice, useHomeData } from "../home/homeDevices";
+import { useTrash } from "../home/trash";
 import { describeAction, Scene } from "../automation/actions";
 import { formatTime } from "../automation/when";
 
@@ -168,6 +169,9 @@ function HistoryFilters({ devices, filters, onChange }: { devices: HomeDevice[];
 /** The history needs the devices and routines to name them. */
 export default function HistoryPage() {
     const { devices, scenes } = useHomeData();
+    // The devices in the trash keep their name in the history.
+    const { devices: trashed } = useTrash();
+    const named = useMemo(() => [...devices, ...trashed], [devices, trashed]);
     const [params, setParams] = useSearchParams();
     const filters: EventFilters = Object.fromEntries(FILTER_NAMES.map((name) => [name, params.get(name) ?? undefined]).filter(([, v]) => v));
     const setFilters = (next: EventFilters) => {
@@ -179,7 +183,7 @@ export default function HistoryPage() {
     return (
         <History
             key={key}
-            devices={devices}
+            devices={named}
             scenes={scenes}
             filters={filters}
             filterBar={<HistoryFilters devices={devices} filters={filters} onChange={setFilters} />}

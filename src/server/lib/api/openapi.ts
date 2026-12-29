@@ -1,6 +1,8 @@
 import { Application, Router } from "express";
 import { Model, Schema } from "mongoose";
 
+import { isSoftDeletable } from "./softDelete";
+
 /**
  * OpenAPI 3 documentation generated from the Express routing table.
  *
@@ -14,7 +16,7 @@ import { Model, Schema } from "mongoose";
 
 export type JsonSchema = Record<string, any>;
 
-export type CrudOperation = "list" | "get" | "create" | "update" | "remove" | "schema" | "history" | "restore";
+export type CrudOperation = "list" | "get" | "create" | "update" | "remove" | "schema" | "history" | "restore" | "trash" | "untrash" | "purge";
 
 export interface QueryParameterDoc {
     name: string;
@@ -196,7 +198,7 @@ export function mongooseSchemaToJson(schema: Schema): JsonSchema {
     const required: string[] = [];
 
     schema.eachPath((path: string, type: any) => {
-        if (path === "__v") return;
+        if (path === "__v" || type.options?.hidden === true) return;
 
         // Nested (non sub-document) objects are flattened by Mongoose as `a.b`.
         const parts = path.split(".");
@@ -288,9 +290,33 @@ function crudOperation(doc: OperationDoc, schemaRef: JsonSchema, modelName: stri
                 responses: { "200": { description: "Updated" }, "400": badId, "404": notFound, "500": error500 },
             };
         case "remove":
-            return {
+            return isSoftDeletable(doc.crud!.model.schema) ? {
+                summary: `Move a ${modelName} to the trash`,
+                description: "Soft deletion: the device is left out of every list and action, and can be restored from the trash.",
+                responses: { "200": { description: "In the trash", content: { "application/json": { schema: schemaRef } } }, "400": badId, "404": notFound, "500": error500 },
+            } : {
                 summary: `Delete ${modelName}`,
                 responses: { "200": { description: "Deleted" }, "400": badId, "404": notFound, "500": error500 },
+            };
+        case "trash":
+            return {
+                summary: `${modelName} documents in the trash`,
+                description: "Most recently deleted first; `deletedAt` tells when.",
+                responses: {
+                    "200": { description: "OK", content: { "application/json": { schema: { type: "array", items: schemaRef } } } },
+                    "500": error500,
+                },
+            };
+        case "untrash":
+            return {
+                summary: `Restore a ${modelName} from the trash`,
+                responses: { "200": { description: "Restored", content: { "application/json": { schema: schemaRef } } }, "400": badId, "404": { description: `No ${modelName} with this id in the trash` }, "500": error500 },
+            };
+        case "purge":
+            return {
+                summary: `Delete a ${modelName} of the trash for good`,
+                description: "Only a document already in the trash can be deleted for good; its configuration history goes with it.",
+                responses: { "200": { description: "Deleted" }, "400": badId, "404": { description: `No ${modelName} with this id in the trash` }, "500": error500 },
             };
         case "schema":
             return {

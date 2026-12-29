@@ -7,6 +7,7 @@ import ConfigurationHistory from "./ConfigurationHistory";
 import { CrudOperation, describe, mongooseSchemaToJson } from "./openapi";
 import { notFound, sendError } from "./errors";
 import { maskSecrets, secretPathsOf, SECRET_MASK } from "./secretFields";
+import { DELETED_AT, IN_TRASH, isSoftDeletable } from "./softDelete";
 
 /** Compares two configurations (ObjectIds and dates compared by value). */
 const sameConfiguration = (a: Record<string, any>, b: Record<string, any>): boolean =>
@@ -20,11 +21,25 @@ interface ICRUDRouting {
     remove (req: Request, res: Response, next: NextFunction): any;
 }
 
+export interface CRUDRouterOptions {
+    /** Limits the lists (and the trash) to the documents of the request, e.g. the lights of a bridge. */
+    scope?: (req: Request) => Record<string, unknown>;
+    /** Called once a document has been deleted for good, e.g. to delete what depends on it. */
+    onPurged?: (item: any) => Promise<void>;
+}
+
 class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
     Model: M;
+    options: CRUDRouterOptions;
 
-    constructor(model: M) {
+    constructor(model: M, options: CRUDRouterOptions = {}) {
         this.Model = model;
+        this.options = options;
+    }
+
+    /** Whether a deletion moves the document to the trash (see softDelete). */
+    public get softDeletes(): boolean {
+        return isSoftDeletable(this.Model.schema);
     }
 
     /**
@@ -44,6 +59,9 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
             schema: bind("schema", this.schema),
             history: bind("history", this.history),
             restore: bind("restore", this.restore),
+            trash: bind("trash", this.trash),
+            untrash: bind("untrash", this.untrash),
+            purge: bind("purge", this.purge),
         };
     }
 
@@ -220,23 +238,88 @@ class CRUDRouter<M extends MongooseModel<any>> implements ICRUDRouting {
         }
 
         try {
-            if (item) {
-                await item.deleteOne();
-                await ConfigurationHistory.clear(this.Model, req.params.id as string);
-                return res.sendStatus(200);
-            } else {
+            if (!item) {
                 return notFound(res);
             }
+            if (this.softDeletes) {
+                // To the trash: its configuration and its history are kept, to restore it.
+                item.set(DELETED_AT, new Date());
+                await item.save({ validateBeforeSave: false });
+                return res.status(200).send(item);
+            }
+            await item.deleteOne();
+            await ConfigurationHistory.clear(this.Model, req.params.id as string);
+            return res.sendStatus(200);
         } catch (e: any) {
             return sendError(res, this.Model.modelName, e, "Impossible de supprimer cet élément.", this.Model.schema);
         }
     };
+
+    /** The documents in the trash, most recently deleted first. */
+    public async trash(req: Request, res: Response, next: NextFunction): Promise<any> {
+        try {
+            const items = await this.Model.find({ ...(this.options.scope?.(req) ?? {}), ...IN_TRASH })
+                .sort({ [DELETED_AT]: -1 })
+                .maxTimeMS(5000);
+            return res.status(200).send(items);
+        } catch (e: any) {
+            return sendError(res, this.Model.modelName, e, "Impossible de lire la corbeille.", this.Model.schema);
+        }
+    }
+
+    private async findInTrash(req: Request, res: Response, next: NextFunction): Promise<any | null> {
+        if (!_.isNil(ObjectIdVerifier(["id"], req, res, next))) return null;
+        const item = await this.Model.findOne({ _id: req.params.id, ...(this.options.scope?.(req) ?? {}), ...IN_TRASH });
+        if (!item) {
+            notFound(res, "Cet élément n’est pas dans la corbeille.");
+            return null;
+        }
+        return item;
+    }
+
+    /** Takes a document out of the trash, as it was. */
+    public async untrash(req: Request, res: Response, next: NextFunction): Promise<any> {
+        try {
+            const item = await this.findInTrash(req, res, next);
+            if (!item) return;
+            item.set(DELETED_AT, null);
+            await item.save({ validateBeforeSave: false });
+            return res.status(200).send(item);
+        } catch (e: any) {
+            return sendError(res, this.Model.modelName, e, "Impossible de restaurer cet élément.", this.Model.schema);
+        }
+    }
+
+    /** Deletes for good a document of the trash, and its configuration history. */
+    public async purge(req: Request, res: Response, next: NextFunction): Promise<any> {
+        try {
+            const item = await this.findInTrash(req, res, next);
+            if (!item) return;
+            await item.deleteOne();
+            await ConfigurationHistory.clear(this.Model, req.params.id as string);
+            await this.options.onPurged?.(item);
+            return res.sendStatus(200);
+        } catch (e: any) {
+            return sendError(res, this.Model.modelName, e, "Impossible de supprimer définitivement cet élément.", this.Model.schema);
+        }
+    }
 }
+
+/** The trash routes, for the routers of the models that use soft deletion. Before `/:id`. */
+const addTrashRoutes = (crudRouter: CRUDRouter<any>, router: Router) => {
+    if (!crudRouter.softDeletes) return router;
+    const handlers = crudRouter.handlers();
+    router.get('/trash', handlers.trash);
+    router.post('/trash/:id/restore', handlers.untrash);
+    router.delete('/trash/:id', handlers.purge);
+    return router;
+};
 
 const createRouter = (crudRouter: CRUDRouter<typeof MongooseModel>, router: Router = express.Router()) => {
     const handlers = crudRouter.handlers();
     // Registered first, so that `/schema` is not taken for an `:id`.
     router.get('/schema', handlers.schema);
+    addTrashRoutes(crudRouter, router);
     router.get('/', handlers.all);
     router.get('/:id', handlers.get);
     router.post('/', handlers.create);
@@ -248,4 +331,4 @@ const createRouter = (crudRouter: CRUDRouter<typeof MongooseModel>, router: Rout
     return router;
 };
 
-export default { CRUDRouter, createRouter };
+export default { CRUDRouter, createRouter, addTrashRoutes };

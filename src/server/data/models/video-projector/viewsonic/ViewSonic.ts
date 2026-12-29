@@ -1,6 +1,7 @@
 import { Document, model, Schema } from 'mongoose';
 
 import { videoProjectorFields, VideoProjectorFields } from "../VideoProjector";
+import { softDelete } from "../../../../lib/api/softDelete";
 
 /** A ViewSonic projector, driven through a serial port of the server (collection `viewsonics`). */
 export interface ViewSonicDocument extends Document, VideoProjectorFields {
@@ -17,6 +18,8 @@ const ViewSonicModel = new Schema<ViewSonicDocument>({
         required: true
     }
 });
+
+ViewSonicModel.plugin(softDelete);
 
 const ViewSonic = model<ViewSonicDocument>('ViewSonic', ViewSonicModel);
 

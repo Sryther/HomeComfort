@@ -130,6 +130,8 @@ export interface Found {
     values: Record<string, unknown>;
     known: boolean;
     cloudDid?: string;
+    /** Not in Helix, but in its trash: better restored than added again. */
+    trashed?: { path: string; id: string; name: string };
 }
 
 export async function discover(kind: Exclude<Discovery, "hue">): Promise<{ found: Found[]; signedIn?: boolean }> {

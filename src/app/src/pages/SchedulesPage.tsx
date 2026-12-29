@@ -23,13 +23,15 @@ import ApiClient from "../api-client";
 import Page from "../ui/page/Page";
 import EmptyState from "../ui/state/EmptyState";
 import { useHomeData } from "../home/homeDevices";
-import { describeAction } from "../automation/actions";
+import { useTrash } from "../home/trash";
+import { describeAction, isAboutTrashedDevice } from "../automation/actions";
 import ScheduleWizard, { Schedule } from "../automation/ScheduleWizard";
 import { useSchedules } from "../automation/schedules";
 import { describeCron, formatNextRun } from "../automation/when";
 
 export default function SchedulesPage() {
     const { devices, scenes } = useHomeData();
+    const { devices: trashed } = useTrash();
     const { schedules, setSchedules, loading, failed, reload } = useSchedules();
     const [editing, setEditing] = useState<Schedule | undefined>(undefined);
     const [wizardOpen, setWizardOpen] = useState(false);
@@ -89,15 +91,17 @@ export default function SchedulesPage() {
             <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", lg: "repeat(2, minmax(0, 1fr))" } }}>
                 {sorted.map((schedule) => {
                     const enabled = schedule.enabled !== false;
+                    const inTrash = isAboutTrashedDevice(schedule.action, devices, trashed);
                     return (
                         <Card key={schedule._id} variant="outlined" sx={{ borderRadius: "16px", backgroundImage: "none", p: 2, opacity: enabled ? 1 : 0.7 }}>
                             <Stack direction="row" spacing={1.5} sx={{ alignItems: "flex-start" }}>
                                 <ScheduleIcon sx={{ color: enabled ? "primary.main" : "text.secondary", mt: 0.25 }} aria-hidden />
                                 <Box sx={{ flex: 1, minWidth: 0 }}>
                                     <Typography variant="subtitle1" sx={{ lineHeight: 1.3 }}>{describeCron(schedule.cronExpression)}</Typography>
-                                    <Typography variant="body1" sx={{ overflowWrap: "break-word" }}>{describeAction(schedule.action, devices, scenes)}</Typography>
+                                    <Typography variant="body1" sx={{ overflowWrap: "break-word" }}>{describeAction(schedule.action, inTrash ? trashed : devices, scenes)}</Typography>
                                     <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
-                                        {!enabled ? "En pause" : schedule.nextRun ? `Prochaine fois : ${formatNextRun(schedule.nextRun)}` : ""}
+                                        {inTrash ? "Équipement à la corbeille : ce programme ne fait rien tant qu’il n’est pas restauré."
+                                            : !enabled ? "En pause" : schedule.nextRun ? `Prochaine fois : ${formatNextRun(schedule.nextRun)}` : ""}
                                     </Typography>
                                 </Box>
                                 <Switch

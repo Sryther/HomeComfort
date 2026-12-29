@@ -2,6 +2,7 @@ import { Document, model, Schema } from 'mongoose';
 
 import { secretFields } from "../../../../lib/api/secretFields";
 import { videoProjectorFields, VideoProjectorFields } from "../VideoProjector";
+import { softDelete } from "../../../../lib/api/softDelete";
 
 /** An Epson projector, driven over the network by ESC/VP21 commands (ESC/VP.net). */
 export interface EpsonProjectorDocument extends Document, VideoProjectorFields {
@@ -39,6 +40,8 @@ const EpsonProjectorModel = new Schema<EpsonProjectorDocument>({
     },
 });
 EpsonProjectorModel.plugin(secretFields);
+
+EpsonProjectorModel.plugin(softDelete);
 
 const EpsonProjector = model<EpsonProjectorDocument>('EpsonProjector', EpsonProjectorModel);
 

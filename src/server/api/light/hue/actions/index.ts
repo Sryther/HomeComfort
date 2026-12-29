@@ -7,6 +7,7 @@ import ObjectIdVerifier from "../../../../lib/api/ObjectIdVerifier";
 import { describeError, HttpError, notFound, sendError } from "../../../../lib/api/errors";
 import { isIPv4 } from "node:net";
 import { log } from "../../../../lib/logger";
+import { withDeleted } from "../../../../lib/api/softDelete";
 
 const SCOPE = "HUE";
 
@@ -68,9 +69,15 @@ async function discoverBridge(req: Request, res: Response, next: NextFunction): 
     const errors = [];
 
     for (const currentBridge of bridgesFound) {
-        const bridges = await Bridge.find({ip: currentBridge.ipaddress});
+        // A bridge in the trash is found again too: adding it back takes it out of the trash, with its pairing.
+        const bridges = (await Bridge.find(withDeleted({ip: currentBridge.ipaddress})))
+            .sort((a: any, b: any) => Number(!_.isNil(a.deletedAt)) - Number(!_.isNil(b.deletedAt)));
         const known = bridges.length > 0 && !_.isNil(bridges[0].user) ? bridges[0] : null;
         let bridge: any = known ?? bridges[0] ?? null;
+        if (bridge && !_.isNil(bridge.deletedAt)) {
+            bridge.deletedAt = null;
+            log.info(SCOPE, `Bridge ${bridge._id} taken out of the trash`);
+        }
         let created = false;
         try {
             if (!known) {
@@ -94,7 +101,9 @@ async function discoverBridge(req: Request, res: Response, next: NextFunction): 
             const lights: LightsType[] = await authenticatedApi.lights.getAll();
             const foundLights = [];
             for (const light of lights) {
-                const lightsKnown = await Light.find({idHue: String(light.id)});
+                // A light put in the trash stays there (and is not created again).
+                const lightsKnown = await Light.find(withDeleted({idHue: String(light.id)}));
+                if (lightsKnown.some((known: any) => !_.isNil(known.deletedAt))) continue;
                 if (lightsKnown.length === 0) {
                     const createdLight = await Light.create({
                         idHue: String(light.id),

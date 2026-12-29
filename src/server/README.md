@@ -145,6 +145,28 @@ lights router) also serves:
 pass the model's validation; a `null` value removes an optional field. Paths
 marked `readOnly` cannot be changed through these routes.
 
+### Deleting a device (trash)
+
+The devices (Daikin, endpoints, Lumene, video projectors, robots, Hue bridges
+and lights) use the `softDelete` plugin (`lib/api/softDelete.ts`):
+`DELETE /<resource>/:id` puts the device in the trash (`deletedAt`) instead of
+deleting it, with its configuration and its history. Every query on these models
+leaves the trash out, so the actions, the polling, the notifications and the
+discovery ignore it; the routines and the schedules skip the actions on a device
+in the trash (or on a light of a bridge in the trash) instead of failing, and
+they apply again once it is restored. To reach the trash in code, name
+`deletedAt` in the filter (`IN_TRASH`, or `withDeleted(filter)` for all).
+
+- `GET /<resource>/trash`: the devices in the trash, most recently deleted first;
+- `POST /<resource>/trash/:id/restore`: takes one out of the trash, as it was;
+- `DELETE /<resource>/trash/:id`: deletes it for good, with its configuration
+  history (a bridge, with its lights). Only a device in the trash can be.
+
+The discovery (`/api/discovery/:kind`) tells with `trashed` that a device found
+is in the trash, so the app offers to restore it; pairing a Hue bridge of the
+trash again takes it out, and a light put in the trash is not created again.
+Nothing leaves the trash by itself.
+
 ### Rooms
 
 Every device (air conditioners, Hue lights, network endpoints, projection

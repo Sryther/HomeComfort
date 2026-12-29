@@ -5,6 +5,7 @@ import { MIOT_VACUUMS } from '../../../../lib/xiaomi/vacuum/MiotVacuum';
 import IXiaomiDevice from '../../IXiaomiDevice';
 import { roomField } from "../../room";
 import { secretFields } from "../../../../lib/api/secretFields";
+import { softDelete } from "../../../../lib/api/softDelete";
 
 /**
  * Interface representing a Roborock document structure.
@@ -66,6 +67,8 @@ const RoborockSchema = new Schema<RoborockDocument>({
 });
 
 RoborockSchema.plugin(secretFields);
+
+RoborockSchema.plugin(softDelete);
 
 const Roborock = model<RoborockDocument>('Roborock', RoborockSchema);
 

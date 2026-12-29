@@ -28,6 +28,7 @@ export const EVENT_CATEGORIES: Record<string, { label: string; filter: Record<st
             $or: [
                 { ...route(`${DEVICE_RESOURCE}(/${OBJECT_ID})?/?$`), httpVerb: { $in: ["POST", "PUT", "PATCH", "DELETE"] } },
                 route("/history/[^/]+/restore$"),
+                route(`/trash/${OBJECT_ID}(/restore)?$`),
                 route("/cloud-token$"),
                 route("^/api/(light/hue/bridge/discover|rooms)"),
             ],

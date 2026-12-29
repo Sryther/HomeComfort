@@ -8,6 +8,7 @@ import Config from '../../configuration';
 import {SceneDocument} from "../../data/models/scene/Scene";
 import {ActionDocument} from "../../data/models/action/Action";
 import { log } from "../logger";
+import { trashedDeviceOf } from "./trash";
 
 const addSchedule = async (deviceType: string | undefined, deviceId: Types.ObjectId | string | undefined, cronExpression: string, description: string, route: string, httpVerb: string, args: any): Promise<ScheduleDocument> => {
     const schedule = new Schedule({
@@ -130,6 +131,11 @@ export default class CRONManager {
     }
 
     static async runJob(schedule: ScheduleDocument) {
+        const trashed = await trashedDeviceOf(schedule.action);
+        if (trashed) {
+            log.info("CRON", `Job id=${schedule._id} skipped: its device ${trashed.name ?? trashed.id} is in the trash`);
+            return null;
+        }
         return await this.runAction(schedule.action);
     }
 
@@ -153,7 +159,13 @@ export default class CRONManager {
      * their description, or their route).
      */
     static async runScene(scene: SceneDocument): Promise<{ total: number, done: number, failed: string[] }> {
-        const actions = scene.actions ?? [];
+        // The actions of the devices in the trash are left out (not failed).
+        const all = scene.actions ?? [];
+        const trashed = await Promise.all(all.map((action) => trashedDeviceOf(action)));
+        const actions = all.filter((_action, index) => trashed[index] === null);
+        if (actions.length < all.length) {
+            log.info("SCENE", `Scene ${scene._id}: ${all.length - actions.length} action(s) left out, their device is in the trash`);
+        }
         const results: PromiseSettledResult<unknown>[] = new Array(actions.length);
         const byDevice = new Map<string, number[]>();
         [...actions.keys()]

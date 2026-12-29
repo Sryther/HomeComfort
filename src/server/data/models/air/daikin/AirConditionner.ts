@@ -1,6 +1,7 @@
 import { isIPv4, isIPv6 } from 'node:net';
 import { Document, Schema, model } from 'mongoose';
 import { roomField } from "../../room";
+import { softDelete } from "../../../../lib/api/softDelete";
 
 /**
  * Interface representing a Daikin Air Conditioner document.
@@ -52,6 +53,8 @@ const DaikinAirConditionerSchema = new Schema<DaikinAirConditionerDocument>({
         required: false
     }
 });
+
+DaikinAirConditionerSchema.plugin(softDelete);
 
 const DaikinAirConditioner = model<DaikinAirConditionerDocument>('DaikinAirConditioner', DaikinAirConditionerSchema);
 

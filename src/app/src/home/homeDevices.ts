@@ -50,7 +50,7 @@ const roomKey = (name: string) => name.trim().toLocaleLowerCase("fr");
 /** Order of the device types inside a room. */
 const KIND_ORDER: DeviceKind[] = ["air", "light", "projector", "screen", "computer", "vacuum"];
 
-const SOURCES: Array<{ kind: DeviceKind; path: string }> = [
+export const SOURCES: Array<{ kind: DeviceKind; path: string }> = [
     { kind: "air", path: "/air/daikin" },
     { kind: "computer", path: "/network/endpoints" },
     { kind: "screen", path: "/projection-screen/lumene" },
@@ -61,7 +61,7 @@ const SOURCES: Array<{ kind: DeviceKind; path: string }> = [
 
 const asArray = (data: any): any[] => (Array.isArray(data) ? data : []);
 
-const toDevice = (kind: DeviceKind, data: any, bridgeId?: string, path?: string): HomeDevice => ({
+export const toDevice = (kind: DeviceKind, data: any, bridgeId?: string, path?: string): HomeDevice => ({
     kind,
     id: data._id,
     name: data.name || "Sans nom",
