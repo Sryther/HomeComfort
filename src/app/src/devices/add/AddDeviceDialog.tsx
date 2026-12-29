@@ -14,6 +14,7 @@ import { errorMessage } from "../cards/api";
 import XiaomiAccountDialog from "../cards/XiaomiAccountDialog";
 import { restoreDevice } from "../../home/trashActions";
 import { DEVICE_TYPES, DeviceModel, DeviceType, discover, Found } from "./deviceTypes";
+import { RADIUS } from "../../theme";
 
 const ICONS: Record<DeviceKind, React.ReactElement> = {
     air: <AcUnit />, light: <Lightbulb />, projector: <Theaters />, screen: <Fullscreen />, vacuum: <CleaningServices />, computer: <Computer />,
@@ -40,7 +41,7 @@ function formSchema(schema: JsonSchema, model: DeviceModel): JsonSchema {
 function TypeButton({ type, onClick }: { type: DeviceType; onClick: () => void }) {
     return (
         <ButtonBase onClick={onClick} sx={{
-            justifyContent: "flex-start", textAlign: "left", borderRadius: "14px", border: 1, borderColor: "divider",
+            justifyContent: "flex-start", textAlign: "left", borderRadius: RADIUS.lg, border: 1, borderColor: "divider",
             p: 1.75, minHeight: 72, width: "100%", gap: 1.5, "&:hover": { bgcolor: "action.hover" },
         }}>
             <Box sx={{ color: "primary.main", display: "flex", "& svg": { fontSize: 28 } }}>{ICONS[type.kind]}</Box>
@@ -235,7 +236,7 @@ export default function AddDeviceDialog({ open, onClose, defaultRoom }: { open: 
                     {step === "model" && type && (
                         <List disablePadding>
                             {type.models.map((m) => (
-                                <ListItemButton key={m.key} onClick={() => chooseModel(m)} sx={{ borderRadius: 2, minHeight: 56 }}>
+                                <ListItemButton key={m.key} onClick={() => chooseModel(m)} sx={{ borderRadius: RADIUS.md, minHeight: 56 }}>
                                     <ListItemText primary={m.label} secondary={m.discovery === "serial" ? "Relié par câble au serveur" : m.path.includes("epson") ? "Piloté par le réseau" : undefined} />
                                 </ListItemButton>
                             ))}
@@ -291,7 +292,7 @@ export default function AddDeviceDialog({ open, onClose, defaultRoom }: { open: 
                                 <List disablePadding aria-label="Trouvés">
                                     {fresh.map((f) => f.trashed ? (
                                         // Deleted earlier: restoring it brings back its configuration (token, room, routines).
-                                        <ListItem key={`${f.label}-${f.detail}`} sx={{ borderRadius: 2, border: 1, borderColor: "divider", mb: 1, minHeight: 56, gap: 1, flexWrap: "wrap" }}>
+                                        <ListItem key={`${f.label}-${f.detail}`} sx={{ borderRadius: RADIUS.md, border: 1, borderColor: "divider", mb: 1, minHeight: 56, gap: 1, flexWrap: "wrap" }}>
                                             <ListItemText primary={f.label} secondary={`« ${f.trashed.name} » est dans la corbeille${f.detail ? ` · ${f.detail}` : ""}`} sx={{ minWidth: 180 }} />
                                             <Stack direction="row" spacing={1} sx={{ ml: "auto" }}>
                                                 <Button size="small" onClick={() => openForm(model, f.values, f.cloudDid)}>Ajouter à nouveau</Button>
@@ -302,7 +303,7 @@ export default function AddDeviceDialog({ open, onClose, defaultRoom }: { open: 
                                             </Stack>
                                         </ListItem>
                                     ) : (
-                                        <ListItemButton key={`${f.label}-${f.detail}`} onClick={() => openForm(model, f.values, f.cloudDid)} sx={{ borderRadius: 2, border: 1, borderColor: "divider", mb: 1, minHeight: 56 }}>
+                                        <ListItemButton key={`${f.label}-${f.detail}`} onClick={() => openForm(model, f.values, f.cloudDid)} sx={{ borderRadius: RADIUS.md, border: 1, borderColor: "divider", mb: 1, minHeight: 56 }}>
                                             <ListItemText primary={f.label} secondary={f.detail} />
                                         </ListItemButton>
                                     ))}

@@ -9,6 +9,7 @@ import { airApi } from "./api";
 import { useDebouncedSender, useDeviceAction, usePolling } from "./hooks";
 import { formatNumber } from "./format";
 import AirConsumption from "./AirConsumption";
+import { RADIUS } from "../../theme";
 
 const MODES: Array<{ value: string; label: string; icon: React.ReactElement }> = [
     { value: "HOT", label: "Chauffage", icon: <LocalFireDepartment /> },
@@ -155,13 +156,14 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
 
     return (
         <DeviceCard
+            busy={pending !== null}
             actions={info && (
                 powerful.active ? (
                     <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                         <Box
                             aria-live="polite"
                             aria-label={`Mode Puissant, encore ${powerfulMinutes} minutes`}
-                            sx={{ flex: 1, minHeight: 48, whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 1, px: 1.5, borderRadius: "12px", bgcolor: "rgba(255,167,38,0.14)", color: "warning.main", fontWeight: 600 }}
+                            sx={{ flex: 1, minHeight: 48, whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 1, px: 1.5, borderRadius: RADIUS.md, bgcolor: "warningSoft", color: "warning.main", fontWeight: 600 }}
                         >
                             <Bolt aria-hidden />
                             {`${powerfulMinutes}\u00a0min`}
@@ -208,7 +210,7 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                                 value={MODES.some((m) => m.value === control.mode) ? control.mode : /^AUTO/.test(control.mode ?? "") ? "AUTO" : null}
                                 onChange={(_, mode) => mode && setMode(mode)}
                                 disabled={pending === "mode"}
-                                sx={{ flexWrap: "wrap", gap: 1, "& .MuiToggleButton-root": { border: 1, borderColor: "divider", borderRadius: "12px !important", px: 1.5, minHeight: 48, gap: 1 } }}
+                                sx={{ flexWrap: "wrap", gap: 1, "& .MuiToggleButton-root": { border: 1, borderColor: "divider", borderRadius: `${RADIUS.md} !important`, px: 1.5, minHeight: 48, gap: 1 } }}
                             >
                                 {MODES.map((mode) => <ToggleButton key={mode.value} value={mode.value}>{mode.icon}{mode.label}</ToggleButton>)}
                             </ToggleButtonGroup>
@@ -248,7 +250,7 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                                 value={lasting}
                                 onChange={(_, mode) => mode !== null && setSpecialMode(mode)}
                                 disabled={pending === "special"}
-                                sx={{ flexWrap: "wrap", gap: 1, "& .MuiToggleButton-root": { border: 1, borderColor: "divider", borderRadius: "12px !important", px: 1.5, minHeight: 48 } }}
+                                sx={{ flexWrap: "wrap", gap: 1, "& .MuiToggleButton-root": { border: 1, borderColor: "divider", borderRadius: `${RADIUS.md} !important`, px: 1.5, minHeight: 48 } }}
                             >
                                 {SPECIAL_MODES.map((mode) => <ToggleButton key={mode.value} value={mode.value}>{mode.label}</ToggleButton>)}
                             </ToggleButtonGroup>
@@ -286,7 +288,7 @@ export default function AirConditionerCard({ device }: { device: HomeDevice }) {
                         </IconButton>
                         <Box sx={{ textAlign: "center" }}>
                             <Typography
-                                sx={{ fontSize: 36, fontWeight: 700, lineHeight: 1.1, opacity: power ? 1 : 0.6 }}
+                                variant="value" component="p" sx={{ opacity: power ? 1 : 0.6 }}
                                 aria-live="polite"
                                 aria-label={shownTarget !== undefined && !Number.isNaN(shownTarget) ? `Température demandée : ${formatNumber(shownTarget)} °C` : "Température demandée inconnue"}
                             >

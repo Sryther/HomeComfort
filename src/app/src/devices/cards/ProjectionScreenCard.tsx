@@ -6,6 +6,7 @@ import { HomeDevice } from "../../home/homeDevices";
 import DeviceCard from "./DeviceCard";
 import { screenApi, ScreenPosition } from "./api";
 import { useDeviceAction, usePolling } from "./hooks";
+import { RADIUS } from "../../theme";
 
 type Move = "down" | "up" | "stop";
 
@@ -41,6 +42,8 @@ export default function ProjectionScreenCard({ device }: { device: HomeDevice })
     const position = useLivePosition(read, readAt, refresh);
 
     const move = (command: Move) => run(command, async () => {
+        // At once on the card: the server's answer then gives the estimated end of the move.
+        if (read && command !== "stop") setData({ ...read, state: "moving", moving: command });
         const next = await (command === "down" ? screenApi.down(id) : command === "up" ? screenApi.up(id) : screenApi.stop(id));
         if (next && typeof next === "object") setData(next);
     }, {
@@ -59,9 +62,10 @@ export default function ProjectionScreenCard({ device }: { device: HomeDevice })
 
     return (
         <DeviceCard
+            busy={pending !== null}
             actions={
                 <Stack direction="row" spacing={1}>
-                    <Button variant={down ? "outlined" : "contained"} size="large" startIcon={<ArrowDownward />} onClick={() => move("down")} disabled={pending !== null} fullWidth sx={{ minHeight: 52 }}>
+                    <Button variant={down ? "outlined" : "tonal"} size="large" startIcon={<ArrowDownward />} onClick={() => move("down")} disabled={pending !== null} fullWidth sx={{ minHeight: 52 }}>
                         Descendre
                     </Button>
                     <Tooltip title="Arrêter">
@@ -71,7 +75,7 @@ export default function ProjectionScreenCard({ device }: { device: HomeDevice })
                             </Button>
                         </span>
                     </Tooltip>
-                    <Button variant={down ? "contained" : "outlined"} size="large" startIcon={<ArrowUpward />} onClick={() => move("up")} disabled={pending !== null} fullWidth sx={{ minHeight: 52 }}>
+                    <Button variant={down ? "tonal" : "outlined"} size="large" startIcon={<ArrowUpward />} onClick={() => move("up")} disabled={pending !== null} fullWidth sx={{ minHeight: 52 }}>
                         Monter
                     </Button>
                 </Stack>
@@ -95,7 +99,7 @@ export default function ProjectionScreenCard({ device }: { device: HomeDevice })
                         variant="determinate"
                         value={position}
                         aria-label={`Toile descendue à ${position} %`}
-                        sx={{ height: 8, borderRadius: 4, "& .MuiLinearProgress-bar": { transition: "transform .5s linear" } }}
+                        sx={{ height: 8, borderRadius: RADIUS.sm, "& .MuiLinearProgress-bar": { transition: "transform .5s linear" } }}
                     />
                     <Typography variant="caption" sx={{ color: "text.secondary" }}>Position estimée</Typography>
                 </Box>

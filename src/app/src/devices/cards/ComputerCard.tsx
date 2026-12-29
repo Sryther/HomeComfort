@@ -36,9 +36,10 @@ export default function ComputerCard({ device }: { device: HomeDevice }) {
 
     return (
         <DeviceCard
+            busy={pending !== null}
             actions={alive === false && (
                 <Button
-                    variant="contained"
+                    variant="tonal"
                     size="large"
                     startIcon={<PowerSettingsNew />}
                     onClick={wake}

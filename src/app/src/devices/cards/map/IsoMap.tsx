@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, IconButton, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from "@mui/material";
 import { RotateLeft, RotateRight } from "@mui/icons-material";
+import { RADIUS } from "../../../theme";
 
 /**
  * The map of the robot, drawn in a canvas: in 3D (isometric view, raised walls
@@ -565,8 +566,9 @@ export default function IsoMap({ scene, height }: { scene: MapScene; height?: nu
         + `${scene.robot ? ", position du robot" : ""}${scene.charger ? ", base" : ""}.`;
 
     return (
-        <Box ref={container} sx={{
-            position: "relative", width: "100%", height: height ?? fitted ?? 320, borderRadius: 3, overflow: "hidden", transition: "height .5s ease",
+        // A dark screen in both themes: the dark colors apply to what is in it (labels, buttons).
+        <Box ref={container} data-helix-mode="dark" sx={{
+            position: "relative", width: "100%", height: height ?? fitted ?? 320, borderRadius: RADIUS.md, overflow: "hidden", transition: "height .5s ease", color: "text.primary",
             background: "radial-gradient(ellipse at 50% 40%, rgba(56,189,248,0.10), rgba(15,23,42,0) 70%), linear-gradient(180deg, #121a28, #0c121d)",
             border: 1, borderColor: "divider",
         }}>

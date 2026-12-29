@@ -38,7 +38,7 @@ function RoutineCard({ scene, devices, trashed, scenes, schedules, onSchedule, o
     }[state];
 
     return (
-        <Card variant="outlined" sx={{ borderRadius: "16px", backgroundImage: "none", p: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
+        <Card variant="outlined" sx={{ p: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
             <Typography variant="h6" component="h2" sx={{ overflowWrap: "break-word" }}>{scene.name}</Typography>
 
             {actions.length === 0 ? (

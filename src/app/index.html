@@ -5,6 +5,16 @@
     <link rel="icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0B1220" />
+    <!-- The theme chosen (or the system one) before the first render: no flash of the other theme. -->
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem("mui-mode") || "system";
+          if (mode === "system") mode = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+          document.documentElement.setAttribute("data-helix-mode", mode);
+        } catch (e) { document.documentElement.setAttribute("data-helix-mode", "dark"); }
+      })();
+    </script>
     <meta name="description" content="Control your home: lights, air conditioning, PC, video projector and more." />
 
     <!-- Add to Home Screen: iOS / iPadOS (works over plain HTTP on the LAN, no service worker needed) -->

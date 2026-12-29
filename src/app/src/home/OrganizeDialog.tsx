@@ -7,6 +7,7 @@ import { ArrowDownward, ArrowUpward, VerticalAlignTop } from "@mui/icons-materia
 import { toast } from "react-toastify";
 
 import { DeviceKind, deviceKey, EMPTY_ORDER, groupByRoom, HomeDevice, HomeOrder, Room, saveHomeOrder } from "./homeDevices";
+import { RADIUS } from "../theme";
 
 const KIND_LABEL: Record<DeviceKind, string> = {
     air: "Climatisation",
@@ -107,8 +108,8 @@ export default function OrganizeDialog({ open, onClose, devices, order, onSaved 
                 </Typography>
                 <Stack spacing={2}>
                     {rooms.map((room, roomIndex) => (
-                        <Box key={room.label} component="section" aria-label={room.label} sx={{ border: 1, borderColor: "divider", borderRadius: "14px", overflow: "hidden" }}>
-                            <Stack direction="row" sx={{ alignItems: "center", gap: 1, pl: 2, pr: 0.5, py: 0.5, bgcolor: "rgba(255,255,255,0.04)" }}>
+                        <Box key={room.label} component="section" aria-label={room.label} sx={{ border: 1, borderColor: "divider", borderRadius: RADIUS.lg, overflow: "hidden" }}>
+                            <Stack direction="row" sx={{ alignItems: "center", gap: 1, pl: 2, pr: 0.5, py: 0.5, bgcolor: "surface.subtle" }}>
                                 <Typography variant="subtitle1" component="h3" sx={{ flex: 1, minWidth: 0, fontWeight: 700, overflowWrap: "break-word" }}>
                                     {roomIndex + 1}. {room.label}
                                 </Typography>

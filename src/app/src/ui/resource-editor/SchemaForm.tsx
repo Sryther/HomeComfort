@@ -33,6 +33,7 @@ import {
     newValueFor,
     propertiesOf,
 } from "./schema";
+import { RADIUS } from "../../theme";
 
 interface FormContextValue {
     errors: FieldErrors;
@@ -370,7 +371,7 @@ function ObjectArrayField({ name, path, schema, required, value, onChange }: Fie
 
 function NestedObjectField({ name, path, schema, required, value, onChange }: FieldProps) {
     return (
-        <Box component="fieldset" sx={{ border: 1, borderColor: "divider", borderRadius: 1, px: 2, pb: 2, pt: 1, m: 0 }}>
+        <Box component="fieldset" sx={{ border: 1, borderColor: "divider", borderRadius: RADIUS.md, px: 2, pb: 2, pt: 1, m: 0 }}>
             <Typography component="legend" variant="subtitle2" sx={{ px: 0.5 }}>{labelOf(name, schema)}{required ? " *" : ""}</Typography>
             <ObjectFields path={path} schema={schema} value={value ?? {}} onChange={onChange} />
         </Box>

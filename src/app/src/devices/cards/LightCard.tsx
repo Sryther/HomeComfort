@@ -44,6 +44,7 @@ export default function LightCard({ device }: { device: HomeDevice }) {
 
     return (
         <DeviceCard
+            busy={pending !== null}
             actions={state && (
                 <Box>
                     <Typography variant="body2" id={`brightness-${id}`} sx={{ color: "text.secondary", mb: 0.5 }}>Luminosité</Typography>

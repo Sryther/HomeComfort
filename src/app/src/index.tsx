@@ -9,7 +9,8 @@ const container = document.getElementById('root');
 const root = createRoot(container!);
 
 root.render(
-    <ThemeProvider theme={theme}>
+    // "system" by default: the theme of the phone or the tablet; the choice is kept (see DisplayMenu).
+    <ThemeProvider theme={theme} defaultMode="system">
         <CssBaseline />
         <App />
     </ThemeProvider>

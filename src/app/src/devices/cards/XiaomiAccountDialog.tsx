@@ -7,6 +7,7 @@ import { OpenInNew, QrCode2, Refresh } from "@mui/icons-material";
 import { toast } from "react-toastify";
 
 import { CloudVacuum, errorMessage, QrStatus, vacuumApi, xiaomiApi } from "./api";
+import { RADIUS } from "../../theme";
 
 type Step = "checking" | "login" | "code" | "devices";
 
@@ -144,7 +145,7 @@ function QrLogin({ setError, onConnected }: { setError: (error: string | null) =
 
     return (
         <Stack spacing={1.5} sx={{ alignItems: "center" }}>
-            <Box sx={{ width: 220, height: 220, borderRadius: 2, bgcolor: "#fff", display: "grid", placeItems: "center", overflow: "hidden" }}>
+            <Box sx={{ width: 220, height: 220, borderRadius: RADIUS.md, bgcolor: "#fff", display: "grid", placeItems: "center", overflow: "hidden" }}>
                 {status === "loading" && <CircularProgress />}
                 {status === "pending" && qr && <img src={qr.image} alt="QR code de connexion Xiaomi" width={208} height={208} />}
                 {(status === "expired" || status === "failed") && <QrCode2 sx={{ fontSize: 96, color: "grey.400" }} />}
@@ -319,7 +320,7 @@ function DeviceChoice({ robot, setError, onSaved, onSignedOut }: {
             {devices.length === 0 ? (
                 <Alert severity="info">Aucun robot aspirateur dans ce compte Xiaomi.</Alert>
             ) : (
-                <List disablePadding sx={{ border: 1, borderColor: "divider", borderRadius: 2 }}>
+                <List disablePadding sx={{ border: 1, borderColor: "divider", borderRadius: RADIUS.md }}>
                     {devices.map((d) => (
                         <ListItemButton key={d.did} selected={d.did === chosen} onClick={() => choose(d)} disabled={!d.hasToken}>
                             <ListItemIcon sx={{ minWidth: 40 }}><Radio edge="start" checked={d.did === chosen} tabIndex={-1} /></ListItemIcon>

@@ -20,6 +20,7 @@ import { Add, DeleteOutlined, Edit, Schedule as ScheduleIcon } from "@mui/icons-
 import { toast } from "react-toastify";
 
 import ApiClient from "../api-client";
+import { toastWithUndo } from "../toasts/undoToast";
 import Page from "../ui/page/Page";
 import EmptyState from "../ui/state/EmptyState";
 import { useHomeData } from "../home/homeDevices";
@@ -42,22 +43,36 @@ export default function SchedulesPage() {
         setWizardOpen(true);
     };
 
-    const toggle = async (schedule: Schedule, enabled: boolean) => {
+    const toggle = async (schedule: Schedule, enabled: boolean, undoable = true) => {
         setSchedules((list) => list.map((s) => (s._id === schedule._id ? { ...s, enabled } : s)));
         try {
             await ApiClient.getInstance().put(`/schedule/${schedule._id}`, { enabled });
-            toast.success(enabled ? "Programme réactivé." : "Programme mis en pause.");
+            if (!enabled && undoable) toastWithUndo("Programme mis en pause.", () => toggle(schedule, true, false));
+            else toast.success(enabled ? "Programme réactivé." : "Programme mis en pause.");
         } catch {
             toast.error(enabled ? "Le programme n’a pas pu être réactivé." : "Le programme n’a pas pu être mis en pause.");
         }
         reload();
     };
 
+    /** Creates again a deleted schedule, as it was (under a new identifier). */
+    const recreate = async (schedule: Schedule) => {
+        const { _id, nextRun, __v, ...copy } = schedule as Schedule & { __v?: number };
+        try {
+            await ApiClient.getInstance().post("/schedule", copy);
+            toast.success("Programme rétabli.");
+        } catch {
+            toast.error("Le programme n’a pas pu être rétabli.");
+        }
+        reload();
+    };
+
     const remove = async () => {
         if (!deleting) return;
+        const removed = deleting;
         try {
-            await ApiClient.getInstance().delete(`/schedule/${deleting._id}`);
-            toast.success("Programme supprimé.");
+            await ApiClient.getInstance().delete(`/schedule/${removed._id}`);
+            toastWithUndo("Programme supprimé.", () => recreate(removed));
         } catch {
             toast.error("Le programme n’a pas pu être supprimé.");
         }
@@ -93,7 +108,7 @@ export default function SchedulesPage() {
                     const enabled = schedule.enabled !== false;
                     const inTrash = isAboutTrashedDevice(schedule.action, devices, trashed);
                     return (
-                        <Card key={schedule._id} variant="outlined" sx={{ borderRadius: "16px", backgroundImage: "none", p: 2, opacity: enabled ? 1 : 0.7 }}>
+                        <Card key={schedule._id} variant="outlined" sx={{ p: 2, opacity: enabled ? 1 : 0.7 }}>
                             <Stack direction="row" spacing={1.5} sx={{ alignItems: "flex-start" }}>
                                 <ScheduleIcon sx={{ color: enabled ? "primary.main" : "text.secondary", mt: 0.25 }} aria-hidden />
                                 <Box sx={{ flex: 1, minWidth: 0 }}>

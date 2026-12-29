@@ -3,6 +3,7 @@ import { Alert, Box, Button, CircularProgress, Collapse, Stack, Table, TableBody
 
 import { airApi, AirConsumption as Consumption, errorMessage } from "./api";
 import BarChart from "./BarChart";
+import { RADIUS } from "../../theme";
 
 /** Colours of the series (validated for the dark surface): cooling blue, heating orange, last year grey. */
 const COOL = "#338ced";
@@ -20,9 +21,9 @@ const longDay = new Intl.DateTimeFormat("fr", { weekday: "long", day: "numeric",
 
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
     return (
-        <Box sx={{ flex: "1 1 120px", minWidth: 0, p: 1.5, borderRadius: 2, bgcolor: "rgba(255,255,255,0.04)" }}>
+        <Box sx={{ flex: "1 1 120px", minWidth: 0, p: 1.5, borderRadius: RADIUS.md, bgcolor: "surface.subtle" }}>
             <Typography variant="caption" sx={{ color: "text.secondary" }}>{label}</Typography>
-            <Typography sx={{ fontSize: 22, fontWeight: 600, lineHeight: 1.3 }}>{value}</Typography>
+            <Typography variant="h6" component="p" sx={{ fontWeight: 600, lineHeight: 1.3 }}>{value}</Typography>
             {detail && <Typography variant="caption" sx={{ color: "text.secondary" }}>{detail}</Typography>}
         </Box>
     );

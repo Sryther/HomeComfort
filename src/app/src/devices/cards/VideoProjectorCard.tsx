@@ -6,6 +6,7 @@ import { HomeDevice } from "../../home/homeDevices";
 import DeviceCard, { SettingsSection, Tone } from "./DeviceCard";
 import { ProjectorInformation, ProjectorPower, projectorApi } from "./api";
 import { useDeviceAction, usePolling } from "./hooks";
+import { RADIUS } from "../../theme";
 
 /** The projectors saved before there were several brands are ViewSonic ones. */
 const DEFAULT_PATH = "/video-projector/viewsonic";
@@ -61,6 +62,7 @@ export default function VideoProjectorCard({ device }: { device: HomeDevice }) {
 
     return (
         <DeviceCard
+            busy={pending !== null}
             icon={<Theaters />}
             name={name}
             room={device.room}
@@ -76,7 +78,7 @@ export default function VideoProjectorCard({ device }: { device: HomeDevice }) {
             )}
             actions={capabilities?.mute && power === "on" && (
                 <Button
-                    variant={info?.muted ? "contained" : "outlined"}
+                    variant={info?.muted ? "tonal" : "outlined"}
                     size="large"
                     startIcon={info?.muted ? <Visibility /> : <VisibilityOff />}
                     onClick={() => setMute(!info?.muted)}
@@ -107,7 +109,7 @@ export default function VideoProjectorCard({ device }: { device: HomeDevice }) {
                             value={info?.source ?? null}
                             onChange={(_, source) => source && setSource(source)}
                             disabled={power !== "on" || pending === "source"}
-                            sx={{ flexWrap: "wrap", gap: 1, "& .MuiToggleButton-root": { border: 1, borderColor: "divider", borderRadius: "12px !important", px: 2, minHeight: 48 } }}
+                            sx={{ flexWrap: "wrap", gap: 1, "& .MuiToggleButton-root": { border: 1, borderColor: "divider", borderRadius: `${RADIUS.md} !important`, px: 2, minHeight: 48 } }}
                         >
                             {sources.map((source) => <ToggleButton key={source.code} value={source.code}>{source.label}</ToggleButton>)}
                         </ToggleButtonGroup>

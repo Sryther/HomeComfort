@@ -30,6 +30,7 @@ import { HomeDevice, useHomeData } from "../home/homeDevices";
 import { useTrash } from "../home/trash";
 import { describeAction, Scene } from "../automation/actions";
 import { formatTime } from "../automation/when";
+import { RADIUS } from "../theme";
 
 interface State {
     events: any[];
@@ -104,7 +105,7 @@ function EventRow({ event, devices, scenes, today }: { event: any; devices: Home
                     </Button>
                 </Stack>
                 <Collapse in={open || !known} unmountOnExit>
-                    <Stack spacing={1} sx={{ mt: 0.5, p: 1.5, borderRadius: 2, bgcolor: "rgba(255,255,255,0.03)", border: 1, borderColor: "divider" }}>
+                    <Stack spacing={1} sx={{ mt: 0.5, p: 1.5, borderRadius: RADIUS.md, bgcolor: "surface.subtle", border: 1, borderColor: "divider" }}>
                         <EventArguments args={event.args} />
                         <Divider />
                         <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
@@ -253,7 +254,7 @@ class History extends Component<{ devices: HomeDevice[]; scenes: Scene[]; filter
                             <Typography variant="subtitle2" component="h2" sx={{ color: "text.secondary", mb: 1, textTransform: "none" }}>
                                 {dayTitle(moment(dayEvents[0].date))}
                             </Typography>
-                            <Card variant="outlined" sx={{ borderRadius: "16px", backgroundImage: "none" }}>
+                            <Card variant="outlined">
                                 {dayEvents.map((event, i) => (
                                     <React.Fragment key={event._id}>
                                         {i > 0 && <Divider />}

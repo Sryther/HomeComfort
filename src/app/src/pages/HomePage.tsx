@@ -9,9 +9,9 @@ import RoutineLauncher from "../home/RoutineLauncher";
 import { groupByRoom, NO_ROOM_LABEL, useHomeData } from "../home/homeDevices";
 import AddDeviceDialog from "../devices/add/AddDeviceDialog";
 import RoutineBuilder from "../automation/RoutineBuilder";
-import SummaryBar from "../home/SummaryBar";
+import SummaryBar, { RoomSummary } from "../home/SummaryBar";
 import OrganizeDialog from "../home/OrganizeDialog";
-import { KeepAwakeSwitch } from "../comfort/KeepAwakeContext";
+import DisplayMenu from "../ui/display/DisplayMenu";
 import TrashDialog from "../home/TrashDialog";
 import { useTrash } from "../home/trash";
 
@@ -109,7 +109,7 @@ export default function HomePage() {
                         Organiser
                     </Button>
                 )}
-                <KeepAwakeSwitch />
+                <DisplayMenu />
             </Stack>
         )}>
             {!loading && <SummaryBar devices={devices} />}
@@ -192,11 +192,9 @@ export default function HomePage() {
                     const span = Math.min(columns, room.devices.length);
                     return (
                     <Box component="section" key={room.label} aria-label={room.label} sx={{ gridColumn: `span ${span}`, minWidth: 0 }}>
-                        <Stack direction="row" sx={{ alignItems: "baseline", mb: 1.5, minWidth: 0, flexWrap: "wrap", columnGap: 1 }}>
+                        <Stack direction="row" sx={{ alignItems: "baseline", mb: 1.5, minWidth: 0, flexWrap: "wrap", columnGap: 1.25 }}>
                             <Typography variant="h6" component="h2" sx={{ minWidth: 0, overflowWrap: "break-word" }}>{room.label}</Typography>
-                            <Typography variant="body2" sx={{ color: "text.secondary", whiteSpace: "nowrap" }}>
-                                {room.devices.length} équipement{room.devices.length > 1 ? "s" : ""}
-                            </Typography>
+                            <RoomSummary devices={room.devices} />
                         </Stack>
                         {room.name === "" && (
                             <Typography variant="body2" sx={{ color: "text.secondary", mt: -1, mb: 1.5 }}>
