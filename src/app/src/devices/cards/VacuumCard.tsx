@@ -10,6 +10,7 @@ import { formatNumber } from "./format";
 import VacuumMap from "./VacuumMap";
 import XiaomiAccountDialog from "./XiaomiAccountDialog";
 import XiaomiAccountStatus from "./XiaomiAccountStatus";
+import { RADIUS } from "../../theme";
 
 type Activity = "cleaning" | "paused" | "returning" | "charging" | "docked" | "idle" | "error" | "other";
 
@@ -106,7 +107,7 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
         <Tooltip title={label}>
             <Box component="span" sx={{ flex: 1, display: "flex" }}>
                 <Button
-                    variant={primary ? "contained" : "outlined"}
+                    variant={primary ? "tonal" : "outlined"}
                     aria-label={label}
                     onClick={onClick}
                     disabled={busy}
@@ -136,7 +137,7 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
                     <ToggleButton value={m.value} aria-label={m.label} sx={{
                         minHeight: 44, px: 0.5, gap: 0.25, "& svg": { fontSize: 22 },
                         // The chosen mode, clearly (the start button stays the brightest).
-                        "&.Mui-selected, &.Mui-selected:hover": { bgcolor: "rgba(56,189,248,0.18)", color: "primary.main" },
+                        "&.Mui-selected, &.Mui-selected:hover": { bgcolor: "accent.soft", color: "primary.main" },
                     }}>
                         <ModeIcon label={m.label} />
                     </ToggleButton>
@@ -166,6 +167,7 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
     return (
         <>
         <DeviceCard
+            busy={pending !== null}
             actions={state && (
                 <>
                     {startShown && modeChoice}
@@ -239,7 +241,7 @@ export default function VacuumCard({ device }: { device: HomeDevice }) {
                                 <Typography variant="body2" sx={{ color: "text.secondary" }}>Batterie</Typography>
                                 <Typography variant="body2">{battery}{"\u00a0"}%</Typography>
                             </Stack>
-                            <LinearProgress variant="determinate" value={battery} color={battery < 20 ? "warning" : "primary"} sx={{ height: 8, borderRadius: 4 }} aria-label="Niveau de batterie" />
+                            <LinearProgress variant="determinate" value={battery} color={battery < 20 ? "warning" : "primary"} sx={{ height: 8, borderRadius: RADIUS.sm }} aria-label="Niveau de batterie" />
                         </Box>
                     )}
                     {running && <VacuumMap id={id} name={name} live onSignIn={(then) => setAccount({ purpose: "login", then })} />}

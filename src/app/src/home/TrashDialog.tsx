@@ -9,6 +9,7 @@ import { errorMessage } from "../devices/cards/api";
 import { DeviceKind } from "./homeDevices";
 import { TrashedDevice } from "./trash";
 import { purgeDevice, restoreDevice } from "./trashActions";
+import { RADIUS } from "../theme";
 
 const ICONS: Record<DeviceKind, React.ReactElement> = {
     air: <AcUnit />, light: <Lightbulb />, projector: <Theaters />, screen: <Fullscreen />, vacuum: <CleaningServices />, computer: <Computer />,
@@ -86,7 +87,7 @@ export default function TrashDialog({ open, onClose, devices, loading }: {
                                 ].filter(Boolean).join(" · ");
                                 return (
                                     <Stack component="li" key={key} direction="row" spacing={1.5}
-                                           sx={{ alignItems: "center", border: 1, borderColor: "divider", borderRadius: 2, px: 1.5, py: 1, minHeight: 56 }}>
+                                           sx={{ alignItems: "center", border: 1, borderColor: "divider", borderRadius: RADIUS.md, px: 1.5, py: 1, minHeight: 56 }}>
                                         <Box aria-hidden sx={{ color: "text.secondary", display: "flex", "& svg": { fontSize: 22 } }}>{ICONS[device.kind]}</Box>
                                         <Box sx={{ flex: 1, minWidth: 0 }}>
                                             <Typography sx={{ overflowWrap: "break-word" }}>{device.name}</Typography>

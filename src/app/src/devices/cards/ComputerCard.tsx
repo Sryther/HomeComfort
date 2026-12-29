@@ -67,6 +67,7 @@ export default function ComputerCard({ device }: { device: HomeDevice }) {
 
     return (
         <DeviceCard
+            busy={pending !== null || stopping}
             actions={alive === true ? canShutDown && (
                 <Button
                     variant="outlined"
@@ -81,7 +82,7 @@ export default function ComputerCard({ device }: { device: HomeDevice }) {
                 </Button>
             ) : alive === false && (
                 <Button
-                    variant="contained"
+                    variant="tonal"
                     size="large"
                     startIcon={<PowerSettingsNew />}
                     onClick={wake}

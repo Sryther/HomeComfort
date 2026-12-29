@@ -64,13 +64,22 @@ const Part = ({ icon, children, title, color }: { icon: React.ReactElement; chil
     return title ? <Tooltip title={title}><span tabIndex={0}>{content}</span></Tooltip> : content;
 };
 
+export interface HomeSummary {
+    on: string[];
+    alerts: string[];
+    offline: string[];
+    /** Mean of the indoor temperatures read. */
+    indoor: number | null;
+    outdoor: number | null;
+    /** How many devices have a known state. */
+    followed: number;
+}
+
 /**
- * One discreet line under the title: the temperatures read by the air
- * conditioners, how many devices are on, and what needs attention. It follows
- * the same live states as the cards (no extra reading of the devices) and
- * shows only what is known.
+ * The summary of some devices, from the same live states as the cards (no
+ * extra reading of the devices: the topics are shared).
  */
-export default function SummaryBar({ devices }: { devices: HomeDevice[] }) {
+export function useHomeSummary(devices: HomeDevice[]): HomeSummary {
     const [states, setStates] = useState<Record<string, LiveState>>({});
 
     useEffect(() => {
@@ -83,7 +92,7 @@ export default function SummaryBar({ devices }: { devices: HomeDevice[] }) {
         return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
     }, [devices]);
 
-    const summary = useMemo(() => {
+    return useMemo(() => {
         const on: string[] = [];
         const alerts: string[] = [];
         const offline: string[] = [];
@@ -105,16 +114,18 @@ export default function SummaryBar({ devices }: { devices: HomeDevice[] }) {
         const followed = devices.filter((d) => topicOf(d) && states[deviceKey(d)]).length;
         return { on, alerts, offline, indoor: indoor.length ? indoor.reduce((a, b) => a + b, 0) / indoor.length : null, outdoor, followed };
     }, [devices, states]);
+}
 
-    if (summary.followed === 0) return null;
-    const temperature = (value: number) => `${formatNumber(Math.round(value * 2) / 2)}\u00a0°C`;
-    const list = (names: string[]) => names.join(", ");
+export const formatTemperature = (value: number) => `${formatNumber(Math.round(value * 2) / 2)}\u00a0°C`;
+const list = (names: string[]) => names.join(", ");
 
+/** The parts of a summary, separated by "·". */
+function summaryParts(summary: HomeSummary, { outdoor = true, allOff = "Tout est éteint" }: { outdoor?: boolean; allOff?: string | null } = {}): React.ReactElement[] {
     const parts = [
-        summary.indoor !== null && <Part key="in" icon={<Home />} title="Température intérieure (climatiseurs)">{temperature(summary.indoor)}</Part>,
-        summary.outdoor !== null && <Part key="out" icon={<Park />} title="Température extérieure">{temperature(summary.outdoor)}</Part>,
-        <Part key="on" icon={<PowerSettingsNew />} title={summary.on.length ? list(summary.on) : undefined}>
-            {summary.on.length === 0 ? "Tout est éteint" : `${summary.on.length} allumé${summary.on.length > 1 ? "s" : ""}`}
+        summary.indoor !== null && <Part key="in" icon={<Home />} title="Température intérieure (climatiseurs)">{formatTemperature(summary.indoor)}</Part>,
+        outdoor && summary.outdoor !== null && <Part key="out" icon={<Park />} title="Température extérieure">{formatTemperature(summary.outdoor)}</Part>,
+        (summary.on.length > 0 || allOff) && <Part key="on" icon={<PowerSettingsNew />} title={summary.on.length ? list(summary.on) : undefined}>
+            {summary.on.length === 0 ? allOff : `${summary.on.length} allumé${summary.on.length > 1 ? "s" : ""}`}
         </Part>,
         summary.alerts.length > 0 && <Part key="alert" icon={<WarningAmber />} color="warning.main" title={list(summary.alerts)}>
             {summary.alerts.length} alerte{summary.alerts.length > 1 ? "s" : ""}
@@ -123,7 +134,17 @@ export default function SummaryBar({ devices }: { devices: HomeDevice[] }) {
             {summary.offline.length} hors ligne
         </Part>,
     ].filter(Boolean) as React.ReactElement[];
+    return parts.flatMap((part, index) => index === 0 ? [part] : [<Box component="span" key={`sep-${index}`} aria-hidden sx={{ opacity: 0.5 }}>·</Box>, part]);
+}
 
+/**
+ * One discreet line under the title: the temperatures read by the air
+ * conditioners, how many devices are on, and what needs attention. It shows
+ * only what is known.
+ */
+export default function SummaryBar({ devices }: { devices: HomeDevice[] }) {
+    const summary = useHomeSummary(devices);
+    if (summary.followed === 0) return null;
     return (
         <Typography
             component="p"
@@ -131,7 +152,23 @@ export default function SummaryBar({ devices }: { devices: HomeDevice[] }) {
             aria-label="Résumé de la maison"
             sx={{ color: "text.secondary", display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 1, rowGap: 0.25, mt: -1, mb: 2.5 }}
         >
-            {parts.flatMap((part, index) => index === 0 ? [part] : [<Box component="span" key={`sep-${index}`} aria-hidden sx={{ opacity: 0.5 }}>·</Box>, part])}
+            {summaryParts(summary)}
+        </Typography>
+    );
+}
+
+/**
+ * Next to the name of a room: its temperature, what is on, what does not
+ * answer; the number of devices while their states are not known yet.
+ */
+export function RoomSummary({ devices }: { devices: HomeDevice[] }) {
+    const summary = useHomeSummary(devices);
+    const count = `${devices.length} équipement${devices.length > 1 ? "s" : ""}`;
+    // Calm: what is on and what does not answer; "all off" goes without saying.
+    const parts = summaryParts(summary, { outdoor: false, allOff: null });
+    return (
+        <Typography component="span" variant="body2" sx={{ color: "text.secondary", display: "inline-flex", flexWrap: "wrap", alignItems: "center", columnGap: 1, rowGap: 0.25 }}>
+            {summary.followed === 0 || parts.length === 0 ? count : parts}
         </Typography>
     );
 }

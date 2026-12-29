@@ -9,6 +9,8 @@ import Toasts from "../toasts/Toasts";
 import SchedulesPage from "../pages/SchedulesPage";
 import HistoryPage from "../pages/HistoryPage";
 import RoutinesPage from "../pages/RoutinesPage";
+import WallPage from "../pages/WallPage";
+import { KeepAwakeProvider } from "../comfort/KeepAwakeContext";
 import { startNotifications } from "../ui/notifications/store";
 
 interface IAppProps {}
@@ -49,28 +51,38 @@ class App extends Component<IAppProps, IAppState> {
             <div className="App">
                 <Toasts />
                 <HashRouter>
-                    <AppShell>
-                        <Container
-                            maxWidth="lg"
-                            sx={{ pt: { xs: 2.5, sm: 4 }, px: { xs: 2, sm: 3 }, pb: 4 }}
-                        >
-                            <Routes>
-                                <Route path="/" element={<Navigate to="/home" replace />} />
-                                <Route path="/home" element={<HomePage />} />
-                                <Route path="/routines" element={<RoutinesPage />} />
-                                <Route path="/schedules" element={<SchedulesPage />} />
-                                <Route path="/history" element={<HistoryPage />} />
-                                {/* Former paths, kept for bookmarks. */}
-                                <Route path="/devices" element={<Navigate to="/home" replace />} />
-                                <Route path="/scenes" element={<Navigate to="/routines" replace />} />
-                                <Route path="*" element={<Navigate to="/home" replace />} />
-                            </Routes>
-                        </Container>
-                    </AppShell>
+                    <KeepAwakeProvider>
+                        <Routes>
+                            {/* The wall tablet: the whole screen, without the navigation. */}
+                            <Route path="/wall" element={<WallPage />} />
+                            <Route path="*" element={<ShellPages />} />
+                        </Routes>
+                    </KeepAwakeProvider>
                 </HashRouter>
             </div>
         );
     }
+}
+
+/** The pages with the navigation. */
+function ShellPages() {
+    return (
+        <AppShell>
+            <Container maxWidth="lg" sx={{ pt: { xs: 2.5, sm: 4 }, px: { xs: 2, sm: 3 }, pb: 4 }}>
+                <Routes>
+                    <Route path="/" element={<Navigate to="/home" replace />} />
+                    <Route path="/home" element={<HomePage />} />
+                    <Route path="/routines" element={<RoutinesPage />} />
+                    <Route path="/schedules" element={<SchedulesPage />} />
+                    <Route path="/history" element={<HistoryPage />} />
+                    {/* Former paths, kept for bookmarks. */}
+                    <Route path="/devices" element={<Navigate to="/home" replace />} />
+                    <Route path="/scenes" element={<Navigate to="/routines" replace />} />
+                    <Route path="*" element={<Navigate to="/home" replace />} />
+                </Routes>
+            </Container>
+        </AppShell>
+    );
 }
 
 export default App;

@@ -1,10 +1,9 @@
-import React from "react";
-import { Button, Stack } from "@mui/material";
 import { toast } from "react-toastify";
 
 import ResourceApiClient from "../api-client/clients/ResourceApiClient";
 import { errorMessage } from "../devices/cards/api";
 import { notifyResourceUpdated } from "../ui/resource-editor/resourceEvents";
+import { toastWithUndo } from "../toasts/undoToast";
 
 const client = () => ResourceApiClient.getInstance();
 
@@ -28,16 +27,7 @@ export async function restoreDevice(path: string, id: string, name: string): Pro
 export async function trashDevice(path: string, id: string, name: string): Promise<void> {
     await client().remove(path, id);
     notifyResourceUpdated({ path, id });
-    const toastId = toast.info(
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-            <span>« {name} » est dans la corbeille</span>
-            <Button size="small" color="inherit" variant="outlined" sx={{ flexShrink: 0 }}
-                    onClick={(event) => { event.stopPropagation(); toast.dismiss(toastId); restoreDevice(path, id, name); }}>
-                Annuler
-            </Button>
-        </Stack>,
-        { autoClose: 8000, closeOnClick: false },
-    );
+    toastWithUndo(`« ${name} » est dans la corbeille`, () => restoreDevice(path, id, name));
 }
 
 /** Deletes for good a device of the trash. Throws when the server refuses. */

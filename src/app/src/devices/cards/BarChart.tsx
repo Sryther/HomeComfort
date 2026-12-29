@@ -70,7 +70,7 @@ export default function BarChart({ categories, names, series, values, stacked, u
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Box sx={{ position: "relative", height, display: "flex", alignItems: "flex-end", borderBottom: 1, borderColor: "divider" }}>
                         {[max, max / 2].map((v) => (
-                            <Box key={v} aria-hidden sx={{ position: "absolute", left: 0, right: 0, bottom: scale(v), borderTop: "1px dashed", borderColor: "rgba(255,255,255,0.08)", pointerEvents: "none" }} />
+                            <Box key={v} aria-hidden sx={{ position: "absolute", left: 0, right: 0, bottom: scale(v), borderTop: "1px dashed", borderColor: "divider", pointerEvents: "none" }} />
                         ))}
                         {categories.map((category, c) => {
                             const present = series.map((s, i) => ({ s, value: values[i][c] })).filter((x) => x.value !== null);
@@ -103,7 +103,7 @@ export default function BarChart({ categories, names, series, values, stacked, u
                                         sx={{
                                             flex: 1, minWidth: 0, height: "100%", display: "flex", alignItems: "flex-end", justifyContent: "center",
                                             gap: "2px", px: categories.length > 12 ? "1px" : "3px", cursor: "default", outline: "none",
-                                            "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.05)" },
+                                            "&:hover, &:focus-visible": { bgcolor: "surface.muted" },
                                             ...(stacked ? { flexDirection: "column-reverse", alignItems: "stretch", justifyContent: "flex-start" } : {}),
                                         }}
                                     >

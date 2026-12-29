@@ -5,6 +5,7 @@ import {
 } from "@mui/material";
 import { Add, ArrowBack, ArrowDownward, ArrowUpward, DeleteOutlined, Close } from "@mui/icons-material";
 import { toast } from "react-toastify";
+import { toastWithUndo } from "../toasts/undoToast";
 
 import ApiClient from "../api-client";
 import { HomeDevice } from "../home/homeDevices";
@@ -13,6 +14,7 @@ import { errorMessage } from "../devices/cards/api";
 import { Action, ActionChoice, actionChoices, ChoiceExtras, describeAction, matchChoice, Scene, sceneRoute } from "./actions";
 import { ROUTINE_TEMPLATES, RoutineTemplate } from "./routineTemplates";
 import { Schedule } from "./ScheduleWizard";
+import { RADIUS } from "../theme";
 
 interface Item {
     uid: number;
@@ -45,7 +47,7 @@ function useProjectorInputs(open: boolean): ChoiceExtras {
 function TemplateButton({ title, description, detail, disabled, onClick }: { title: string; description: string; detail: string; disabled?: boolean; onClick: () => void }) {
     return (
         <ButtonBase onClick={onClick} disabled={disabled} sx={{
-            flexDirection: "column", alignItems: "flex-start", textAlign: "left", borderRadius: "14px", border: 1, borderColor: "divider",
+            flexDirection: "column", alignItems: "flex-start", textAlign: "left", borderRadius: RADIUS.lg, border: 1, borderColor: "divider",
             p: 1.75, width: "100%", gap: 0.5, opacity: disabled ? 0.5 : 1, "&:hover": { bgcolor: "action.hover" },
         }}>
             <Typography variant="subtitle1">{title}</Typography>
@@ -161,6 +163,26 @@ export default function RoutineBuilder({ open, onClose, devices, scenes, schedul
 
     const linked = scene ? schedules.filter((s) => s.action?.route === sceneRoute(scene._id)) : [];
 
+    /** Creates again a deleted routine, and the schedules that launched it. */
+    const recreateRoutine = async (removed: Scene, launchers: Schedule[]) => {
+        const client = ApiClient.getInstance();
+        try {
+            const { _id, ...copy } = removed as Scene & { __v?: number };
+            delete (copy as any).__v;
+            const { data: created } = await client.post("/scene", copy);
+            for (const schedule of launchers) {
+                const { _id: _scheduleId, nextRun, ...rest } = schedule as Schedule & { __v?: number };
+                delete (rest as any).__v;
+                await client.post("/schedule", { ...rest, action: { ...rest.action, route: sceneRoute(created._id) } });
+            }
+            notifyResourceUpdated({ path: "scene", id: created._id });
+            if (launchers.length) notifyResourceUpdated({ path: "schedule", id: "" });
+            toast.success(`Routine « ${removed.name} » rétablie.`);
+        } catch {
+            toast.error(`La routine « ${removed.name} » n’a pas pu être rétablie.`);
+        }
+    };
+
     const remove = async () => {
         if (!scene) return;
         setSaving(true);
@@ -171,7 +193,8 @@ export default function RoutineBuilder({ open, onClose, devices, scenes, schedul
             await client.delete(`/scene/${scene._id}`);
             notifyResourceUpdated({ path: "scene", id: scene._id });
             if (linked.length) notifyResourceUpdated({ path: "schedule", id: "" });
-            toast.success(`Routine « ${scene.name} » supprimée.`);
+            const removed = { scene, schedules: linked };
+            toastWithUndo(`Routine « ${scene.name} » supprimée.`, () => recreateRoutine(removed.scene, removed.schedules));
             setConfirmDelete(false);
             onClose();
         } catch (e) {
@@ -238,7 +261,7 @@ export default function RoutineBuilder({ open, onClose, devices, scenes, schedul
                                 )}
                                 <Stack spacing={1} component="ol" sx={{ m: 0, p: 0, listStyle: "none" }}>
                                     {items.map((item, index) => (
-                                        <Paper component="li" key={item.uid} variant="outlined" sx={{ p: 1, pl: 1.5, borderRadius: "12px", display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                                        <Paper component="li" key={item.uid} variant="outlined" sx={{ p: 1, pl: 1.5, borderRadius: RADIUS.md, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
                                             <Typography variant="body2" sx={{ color: "text.secondary", minWidth: 18 }}>{index + 1}.</Typography>
                                             <Typography sx={{ flex: "1 1 180px", minWidth: 0, overflowWrap: "break-word" }}>
                                                 {describeAction(item.action, devices, scenes)}

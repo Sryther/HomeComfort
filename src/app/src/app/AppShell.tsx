@@ -17,7 +17,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import logo from "../logo.png";
 import ServerStatusBanner from "../comfort/ServerStatusBanner";
-import { KeepAwakeProvider } from "../comfort/KeepAwakeContext";
+import { RADIUS } from "../theme";
 
 export interface NavigationItem {
     path: string;
@@ -50,7 +50,7 @@ function currentItem(pathname: string): NavigationItem | undefined {
  * vertically, phone), where the thumb is.
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
-    return <KeepAwakeProvider><Shell>{children}</Shell></KeepAwakeProvider>;
+    return <Shell>{children}</Shell>;
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -71,7 +71,8 @@ function Shell({ children }: { children: React.ReactNode }) {
                     }}
                 >
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2.5, py: 3 }}>
-                        <Box component="img" src={logo} alt="" sx={{ width: 32, height: 32 }} />
+                        {/* A white logo: dark on the light theme. */}
+                        <Box component="img" src={logo} alt="" sx={(theme) => ({ width: 32, height: 32, ...theme.applyStyles("light", { filter: "invert(1) brightness(0.35)" }) })} />
                         <Typography variant="h6" component="div">Helix</Typography>
                     </Box>
                     <List component="nav" aria-label="Navigation principale" sx={{ px: 1.5 }}>
@@ -80,7 +81,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                                 key={item.path}
                                 selected={active === item.path}
                                 onClick={() => navigate(item.path)}
-                                sx={{ borderRadius: 3, mb: 0.5, minHeight: 52 }}
+                                sx={{ borderRadius: RADIUS.md, mb: 0.5, minHeight: 52 }}
                                 aria-current={active === item.path ? "page" : undefined}
                             >
                                 <ListItemIcon sx={{ minWidth: 44, color: active === item.path ? "primary.main" : undefined }}>{item.icon}</ListItemIcon>

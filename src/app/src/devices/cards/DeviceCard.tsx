@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
     Alert,
     Box,
@@ -14,6 +14,7 @@ import {
     Divider,
     Drawer,
     IconButton,
+    LinearProgress,
     Stack,
     Tooltip,
     Typography,
@@ -27,6 +28,7 @@ import { Reach } from "./hooks";
 import { useServerReachable } from "../../comfort/useServerReachable";
 import { trashDevice } from "../../home/trashActions";
 import { errorMessage } from "./api";
+import { RADIUS } from "../../theme";
 
 /** How the state of a device is shown: its color follows its meaning. */
 export type Tone = "on" | "off" | "busy" | "offline" | "neutral";
@@ -68,6 +70,33 @@ export interface DeviceCardProps {
     /** The buttons of the card: always at its bottom, whatever the height of the row. */
     actions?: React.ReactNode;
     details: DeviceDetails;
+    /** An action was sent and is not answered yet: a thin bar runs on the top of the card. */
+    busy?: boolean;
+}
+
+/** Since when the device does not answer (seen by this screen), to write "depuis 5 min". */
+function useOfflineSince(offline: boolean): number | null {
+    const [since, setSince] = useState<number | null>(null);
+    const [, tick] = useState(0);
+    useEffect(() => {
+        if (!offline) { setSince(null); return; }
+        setSince((current) => current ?? Date.now());
+        const timer = setInterval(() => tick((n) => n + 1), 30_000);
+        return () => clearInterval(timer);
+    }, [offline]);
+    return since;
+}
+
+/** "", " depuis 3 min", " depuis 2 h", " depuis 3 jours". */
+function sinceText(since: number | null): string {
+    if (since === null) return "";
+    const minutes = Math.floor((Date.now() - since) / 60_000);
+    if (minutes < 1) return "";
+    if (minutes < 60) return ` depuis ${minutes}\u00a0min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return ` depuis ${hours}\u00a0h`;
+    const days = Math.floor(hours / 24);
+    return ` depuis ${days}\u00a0jour${days > 1 ? "s" : ""}`;
 }
 
 /** Bottom sheet on phones, dialog elsewhere. */
@@ -90,7 +119,7 @@ function DetailsSheet({ open, onClose, title, subtitle, children, actions }: {
                 onClose={onClose}
                 slotProps={{ paper: { sx: { borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: "90dvh", backgroundImage: "none", pb: "env(safe-area-inset-bottom)" } } }}
             >
-                <Box sx={{ width: 40, height: 4, borderRadius: 2, bgcolor: "divider", mx: "auto", mt: 1.5 }} />
+                <Box sx={{ width: 40, height: 4, borderRadius: RADIUS.sm, bgcolor: "divider", mx: "auto", mt: 1.5 }} />
                 <Box sx={{ px: 2.5, pt: 1.5 }}>
                     <Typography variant="h6">{title}</Typography>
                     {subtitle}
@@ -118,7 +147,7 @@ function DetailsSheet({ open, onClose, title, subtitle, children, actions }: {
  * state, written in plain words, then its main controls; the technical
  * information and the advanced settings are in its details.
  */
-export default function DeviceCard({ icon, name, room, status, reach, headerAction, children, actions, details }: DeviceCardProps) {
+export default function DeviceCard({ icon, name, room, status, reach, headerAction, children, actions, details, busy = false }: DeviceCardProps) {
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [editorOpen, setEditorOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -126,10 +155,14 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
     const [deleteError, setDeleteError] = useState<string | null>(null);
     const serverReachable = useServerReachable();
     const offline = reach === "offline";
+    const offlineSince = useOfflineSince(offline && serverReachable);
     // When the server itself does not answer, the device is not to blame.
     const shownStatus: DeviceStatus = offline
-        ? { text: serverReachable ? "Injoignable" : "En attente du serveur", tone: "offline" }
+        ? { text: serverReachable ? `Injoignable${sinceText(offlineSince)}` : "En attente du serveur", tone: "offline" }
         : status;
+    const offlineHelp = serverReachable
+        ? "L’équipement ne répond pas. Helix réessaie automatiquement ; vérifiez qu’il est branché et connecté au réseau."
+        : "Le serveur Helix ne répond pas : l’état de l’équipement s’affichera dès son retour.";
 
     const remove = async () => {
         setDeleting(true);
@@ -149,20 +182,28 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
         <Card
             variant="outlined"
             sx={{
-                height: "100%",
+                // Offline: one line, as high as its content (not stretched to the row), and in the background.
+                height: offline ? "auto" : "100%",
+                alignSelf: offline ? "start" : undefined,
                 display: "flex",
                 flexDirection: "column",
-                borderRadius: "16px",
-                backgroundImage: "none",
-                borderColor: shownStatus.tone === "on" ? "rgba(56,189,248,0.35)" : "divider",
+                position: "relative",
+                overflow: "hidden",
+                borderColor: shownStatus.tone === "on" ? "accent.border" : "divider",
+                borderStyle: offline ? "dashed" : "solid",
+                bgcolor: offline ? "transparent" : undefined,
+                boxShadow: offline ? "none" : undefined,
                 transition: "border-color .2s",
             }}
         >
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center", p: 1.5, pb: 1 }}>
+            {busy && !offline && (
+                <LinearProgress aria-hidden sx={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, bgcolor: "transparent" }} />
+            )}
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", p: 1.5, pb: offline ? 1.5 : 1 }}>
                 <ButtonBase
                     onClick={() => setDetailsOpen(true)}
                     aria-label={`${name} : ${shownStatus.text}. Afficher les détails`}
-                    sx={{ flex: 1, minWidth: 0, justifyContent: "flex-start", textAlign: "left", borderRadius: 2, p: 0.5, gap: { xs: 1.25, sm: 1.5 } }}
+                    sx={{ flex: 1, minWidth: 0, justifyContent: "flex-start", textAlign: "left", borderRadius: RADIUS.md, p: 0.5, gap: { xs: 1.25, sm: 1.5 } }}
                 >
                     <Box
                         aria-hidden
@@ -173,7 +214,7 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                             borderRadius: "50%",
                             display: "grid",
                             placeItems: "center",
-                            bgcolor: shownStatus.tone === "on" ? "rgba(56,189,248,0.16)" : "rgba(255,255,255,0.06)",
+                            bgcolor: shownStatus.tone === "on" ? "accent.soft" : "surface.muted",
                             color: TONE_COLOR[shownStatus.tone],
                             "& svg": { fontSize: 24 },
                         }}
@@ -181,7 +222,7 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                         {offline ? <WifiOff /> : icon}
                     </Box>
                     <Box sx={{ minWidth: 0 }}>
-                        <Typography variant="subtitle1" component="h3" sx={{ lineHeight: 1.3, overflowWrap: "break-word", fontSize: { xs: 15, sm: 16 } }}>{name}</Typography>
+                        <Typography variant="cardTitle" component="h3" sx={{ overflowWrap: "break-word", color: offline ? "text.secondary" : undefined }}>{name}</Typography>
                         <Typography variant="body2" sx={{ color: TONE_COLOR[shownStatus.tone], fontWeight: 500 }} aria-live="polite">
                             {shownStatus.text}
                         </Typography>
@@ -195,23 +236,16 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                 </Tooltip>
             </Stack>
 
-            <Box sx={{ px: 2, pb: 2, flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-start" }}>
-                {offline ? (
-                    <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                        {serverReachable
-                            ? "L’équipement ne répond pas. Helix réessaie automatiquement ; vérifiez qu’il est branché et connecté."
-                            : "Le serveur Helix ne répond pas : l’état de l’équipement s’affichera dès son retour."}
-                    </Typography>
-                ) : (
-                    <>
-                        {children}
-                        {actions && (
-                            // Pushed down: the buttons of the cards of a row stay aligned at the bottom.
-                            <Box sx={{ mt: "auto", pt: children ? 1.5 : 0 }}>{actions}</Box>
-                        )}
-                    </>
-                )}
-            </Box>
+            {/* Offline: nothing more on the card, the explanation is in its details. */}
+            {!offline && (
+                <Box sx={{ px: 2, pb: 2, flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-start" }}>
+                    {children}
+                    {actions && (
+                        // Pushed down: the buttons of the cards of a row stay aligned at the bottom.
+                        <Box sx={{ mt: "auto", pt: children ? 1.5 : 0 }}>{actions}</Box>
+                    )}
+                </Box>
+            )}
 
             <DetailsSheet
                 open={detailsOpen}
@@ -234,6 +268,7 @@ export default function DeviceCard({ icon, name, room, status, reach, headerActi
                     </>
                 }
             >
+                {offline && <Alert severity="warning" sx={{ mb: 2.5 }}>{offlineHelp}</Alert>}
                 {((details.settings && !offline) || details.access) && (
                     <>
                         <Stack spacing={2.5}>
