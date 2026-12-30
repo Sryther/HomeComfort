@@ -58,7 +58,7 @@ export const DEVICE_TYPES: DeviceType[] = [
     {
         kind: "projector",
         label: "Vidéoprojecteur",
-        description: "ViewSonic (port série) ou Epson (réseau)",
+        description: "ViewSonic (port série) ou Epson (port série ou réseau)",
         models: [
             {
                 key: "viewsonic-px800hd",
@@ -70,15 +70,27 @@ export const DEVICE_TYPES: DeviceType[] = [
                 test: (id) => get(`/video-projector/viewsonic/${id}/information`),
                 hint: "Branchez le câble RS-232 du vidéoprojecteur sur le serveur Helix (adaptateur USB).",
             },
-            ...["EH-QS100W", "EH-QS100B"].map((model) => ({
-                key: `epson-${model.toLowerCase()}`,
-                label: `Epson ${model}`,
-                path: "/video-projector/epson",
-                defaultName: "Vidéoprojecteur",
-                fixed: { projectorModel: model },
-                test: (id: string) => get(`/video-projector/epson/${id}/information`),
-                hint: "Sur le vidéoprojecteur : Réseau > Paramètres réseau > Contrôle projecteur > « Command Communication » sur Compatible, et un « Monitor Password » défini dans Epson Web Control. Dans Fonctionnement, « Standby Mode » sur Communication On pour pouvoir l’allumer depuis Helix.",
-            })),
+            ...["EH-QS100W", "EH-QS100B"].flatMap((model): DeviceModel[] => [
+                {
+                    key: `epson-${model.toLowerCase()}-serial`,
+                    label: `Epson ${model} · port série`,
+                    path: "/video-projector/epson",
+                    defaultName: "Vidéoprojecteur",
+                    fixed: { projectorModel: model, connection: "serial" },
+                    discovery: "serial",
+                    test: (id: string) => get(`/video-projector/epson/${id}/information`),
+                    hint: "Branchez le port RS-232 du vidéoprojecteur sur le serveur Helix (adaptateur USB, câble croisé « null modem ») : 9600 bauds.",
+                },
+                {
+                    key: `epson-${model.toLowerCase()}`,
+                    label: `Epson ${model} · réseau`,
+                    path: "/video-projector/epson",
+                    defaultName: "Vidéoprojecteur",
+                    fixed: { projectorModel: model, connection: "network" },
+                    test: (id: string) => get(`/video-projector/epson/${id}/information`),
+                    hint: "Sur le vidéoprojecteur : Réseau > Paramètres réseau > Contrôle projecteur > « Command Communication » sur Compatible, et un « Monitor Password » défini dans Epson Web Control. Dans Fonctionnement, « Standby Mode » sur Communication On pour pouvoir l’allumer depuis Helix.",
+                },
+            ]),
         ],
     },
     {

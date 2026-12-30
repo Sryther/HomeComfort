@@ -183,7 +183,8 @@ function schemaTypeToJson(type: any): JsonSchema {
 
     // Documentation and form hints declared on the Mongoose path.
     const options = type.options ?? {};
-    for (const key of ["title", "description", "format", "readOnly", "example", "minLength", "maxLength"]) {
+    // `x-visibleWhen` (shown only when other fields have these values) and `x-enumLabels` (labels of an enum): for the app's forms.
+    for (const key of ["title", "description", "format", "readOnly", "example", "minLength", "maxLength", "x-visibleWhen", "x-enumLabels"]) {
         if (options[key] !== undefined) json[key] = options[key];
     }
     if (typeof options.min === "number") json.minimum = options.min;

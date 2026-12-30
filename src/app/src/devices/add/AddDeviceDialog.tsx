@@ -8,7 +8,7 @@ import { AcUnit, ArrowBack, CheckCircle, CleaningServices, Computer, Fullscreen,
 import ApiClient from "../../api-client";
 import { DeviceKind } from "../../home/homeDevices";
 import SchemaForm from "../../ui/resource-editor/SchemaForm";
-import { FieldErrors, FieldPath, JsonSchema, newValueFor, propertiesOf, toPayload, validate } from "../../ui/resource-editor/schema";
+import { FieldErrors, FieldPath, JsonSchema, isVisible, newValueFor, propertiesOf, toPayload, validate } from "../../ui/resource-editor/schema";
 import { notifyResourceUpdated } from "../../ui/resource-editor/resourceEvents";
 import { errorMessage } from "../cards/api";
 import XiaomiAccountDialog from "../cards/XiaomiAccountDialog";
@@ -31,11 +31,32 @@ interface Result {
 
 const api = () => ApiClient.getInstance();
 
-/** The form of a model: its schema without the technical fields and the values set by the model. */
+/**
+ * The form of a model: its schema without the technical fields and the values
+ * set by the model, nor the fields these values hide (e.g. the address of a
+ * projector added on its serial port).
+ */
 function formSchema(schema: JsonSchema, model: DeviceModel): JsonSchema {
-    const hidden = new Set(["_id", ...Object.keys(model.fixed ?? {})]);
-    const properties = Object.fromEntries(propertiesOf(schema).filter(([key, p]) => !hidden.has(key) && !p.readOnly));
-    return { ...schema, properties, required: (schema.required ?? []).filter((key) => !hidden.has(key)) };
+    const fixed: Record<string, unknown> = model.fixed ?? {};
+    const hidden = new Set(["_id", ...Object.keys(fixed)]);
+    const shownWith = (property: JsonSchema) => isVisible({ "x-visibleWhen": pick(property["x-visibleWhen"], fixed) }, schema, fixed);
+    const properties = Object.fromEntries(propertiesOf(schema)
+        .filter(([key, p]) => !hidden.has(key) && !p.readOnly && shownWith(p))
+        .map(([key, p]) => [key, withoutConditionsOn(p, fixed)]));
+    return { ...schema, properties, required: (schema.required ?? []).filter((key) => key in properties) };
+}
+
+/** The conditions of `when` on the fields set by the model. */
+const pick = (when: Record<string, unknown> | undefined, fixed: Record<string, unknown>) =>
+    when && Object.fromEntries(Object.entries(when).filter(([key]) => key in fixed));
+
+/** The property without the conditions met by the model's values (those fields are not in the form). */
+function withoutConditionsOn(property: JsonSchema, fixed: Record<string, unknown>): JsonSchema {
+    const when = property["x-visibleWhen"];
+    if (!when) return property;
+    const rest = Object.fromEntries(Object.entries(when).filter(([key]) => !(key in fixed)));
+    const { ["x-visibleWhen"]: _, ...copy } = property;
+    return Object.keys(rest).length ? { ...copy, "x-visibleWhen": rest } : copy;
 }
 
 function TypeButton({ type, onClick }: { type: DeviceType; onClick: () => void }) {
