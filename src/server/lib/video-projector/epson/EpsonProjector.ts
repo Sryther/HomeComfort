@@ -1,6 +1,7 @@
 import { log } from "../../logger";
 import { ProjectorInformation, ProjectorModelInfo, ProjectorPower, ProjectorSource, VideoProjector } from "../VideoProjector";
-import { EscVpNetError, EscVpNetTarget, isBusy, Send, session } from "./EscVpNet";
+import { EscVpNetError, isBusy, Send, session } from "./EscVpNet";
+import { isSerialBusy, serialSession } from "./EscVpSerial";
 
 const SCOPE = "EPSON";
 
@@ -33,14 +34,22 @@ const POWER_TIMEOUT = 90_000;
 /** A power command answers at once when refused; else it is left to finish in the background. */
 const POWER_SETTLE = 4_000;
 
+/** How Helix reaches the projector: its network port (ESC/VP.net) or its RS-232 port. */
+export type EpsonConnection = "network" | "serial";
+
 export interface EpsonSettings {
-    host: string;
+    connection?: EpsonConnection;
+    host?: string;
     port?: number;
     password?: string;
+    serialPortPath?: string;
 }
 
 /**
- * Epson projectors, driven over the network by ESC/VP21 commands (ESC/VP.net).
+ * Epson projectors, driven by ESC/VP21 commands, over their RS-232 port
+ * (9600 bauds, through a USB adapter on the server) or over the network
+ * (ESC/VP.net). The commands and the answers are the same; the settings below
+ * are those of the network.
  * On the projector (EH-QS100 user's guide, Network > Network Settings >
  * Projector Control): "Command Communication" set to *Compatible*, which
  * authenticates with the "Monitor Password" in plain text (*Protected* uses
@@ -52,7 +61,12 @@ export interface EpsonSettings {
 export abstract class EpsonProjector extends VideoProjector {
     /** The inputs when the projector does not give its list (`SOURCELIST?`). */
     protected abstract readonly defaultSources: ProjectorSource[];
-    protected readonly target: EscVpNetTarget;
+    readonly connection: EpsonConnection;
+    /** Opens a session with the projector, through its port. */
+    private readonly session: <T>(work: (send: Send) => Promise<T>) => Promise<T>;
+    private readonly busy: () => boolean;
+    /** The projector, for the states kept in memory: its address or its serial port. */
+    private readonly key: string;
 
     /** Last state read, given while a long command (power) holds the connection. */
     private static last = new Map<string, ProjectorInformation>();
@@ -60,7 +74,20 @@ export abstract class EpsonProjector extends VideoProjector {
 
     constructor(name: string, settings: EpsonSettings) {
         super(name);
-        this.target = { name, host: settings.host, port: settings.port, password: settings.password || undefined };
+        this.connection = settings.connection === "serial" ? "serial" : "network";
+        if (this.connection === "serial") {
+            if (!settings.serialPortPath) throw new EscVpNetError("command", `Renseignez le port série de « ${name} ».`, 400);
+            const target = { name, serialPortPath: settings.serialPortPath };
+            this.session = (work) => serialSession(target, work);
+            this.busy = () => isSerialBusy(target);
+            this.key = `serial:${target.serialPortPath}`;
+        } else {
+            if (!settings.host) throw new EscVpNetError("command", `Renseignez l’adresse IP de « ${name} ».`, 400);
+            const target = { name, host: settings.host, port: settings.port, password: settings.password || undefined };
+            this.session = (work) => session(target, work);
+            this.busy = () => isBusy(target);
+            this.key = `${target.host}:${target.port ?? ""}`;
+        }
     }
 
     protected static infoOf(model: string, label: string, transitionSeconds = 30, inputs?: ProjectorSource[]): ProjectorModelInfo {
@@ -69,6 +96,7 @@ export abstract class EpsonProjector extends VideoProjector {
             brandLabel: "Epson",
             model,
             label,
+            // The default one: each projector says which it uses (`connection`).
             connection: "network",
             capabilities: { detailedPower: true, sources: true, mute: true },
             transitionSeconds,
@@ -76,13 +104,11 @@ export abstract class EpsonProjector extends VideoProjector {
         };
     }
 
-    private get key() { return `${this.target.host}:${this.target.port ?? ""}`; }
-
     /** Runs a power command; answers as soon as it is refused or, else, after a few seconds (it goes on meanwhile). */
     private async power(command: "PWR ON" | "PWR OFF", pending: "warming" | "cooling"): Promise<void> {
         const turningOn = command === "PWR ON";
         EpsonProjector.pending.set(this.key, pending);
-        const run = session(this.target, async (send) => {
+        const run = this.session(async (send) => {
             const power = POWER[value(await send("PWR?")) ?? ""] ?? "unknown";
             // Already there, or on its way: nothing to do.
             if (turningOn ? power === "on" || power === "warming" : power === "off" || power === "cooling") return;
@@ -95,8 +121,13 @@ export abstract class EpsonProjector extends VideoProjector {
             await send(command, POWER_TIMEOUT);
         })
             .finally(() => { if (EpsonProjector.pending.get(this.key) === pending) EpsonProjector.pending.delete(this.key); });
-        run.catch((error) => log.warn(SCOPE, `${command} on ${this.target.host} did not end well.`, error));
+        run.catch((error) => log.warn(SCOPE, `${command} on ${this.key} did not end well.`, error));
         await Promise.race([run, new Promise((resolve) => setTimeout(resolve, POWER_SETTLE))]);
+    }
+
+    /** The state says through which port the projector is driven. */
+    protected base(power: ProjectorPower): ProjectorInformation {
+        return { ...super.base(power), connection: this.connection };
     }
 
     powerOn() { return this.power("PWR ON", "warming"); }
@@ -112,7 +143,7 @@ export abstract class EpsonProjector extends VideoProjector {
         const until = Date.now() + (this.info.transitionSeconds * 3 + 15) * 1000;
         for (;;) {
             try {
-                await session(this.target, async (send) => {
+                await this.session(async (send) => {
                     await this.mustBeOn(send, "changer d’entrée");
                     await send(`SOURCE ${value}`, 15_000);
                 });
@@ -126,7 +157,7 @@ export abstract class EpsonProjector extends VideoProjector {
     }
 
     async setMute(muted: boolean): Promise<void> {
-        await session(this.target, async (send) => {
+        await this.session(async (send) => {
             await this.mustBeOn(send, muted ? "couper l’image" : "rétablir l’image");
             await send(`MUTE ${muted ? "ON" : "OFF"}`);
         });
@@ -142,12 +173,12 @@ export abstract class EpsonProjector extends VideoProjector {
 
     async information(): Promise<ProjectorInformation> {
         const pending = EpsonProjector.pending.get(this.key);
-        if (pending && isBusy(this.target)) {
+        if (pending && this.busy()) {
             // The power command holds the connection: what was known, and what is happening.
             const last = EpsonProjector.last.get(this.key);
             return { ...(last ?? this.base(pending)), power: pending, readAt: new Date().toISOString() };
         }
-        const information = await session(this.target, (send) => this.read(send));
+        const information = await this.session((send) => this.read(send));
         EpsonProjector.last.set(this.key, information);
         return information;
     }

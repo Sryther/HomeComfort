@@ -32,6 +32,8 @@ import {
     labelOf,
     newValueFor,
     propertiesOf,
+    isVisible,
+    enumLabel,
 } from "./schema";
 import { RADIUS } from "../../theme";
 
@@ -105,7 +107,7 @@ function EnumField({ name, path, schema, required, value, onChange }: FieldProps
             size="small"
         >
             {!required && <MenuItem value=""><em>Aucun</em></MenuItem>}
-            {(schema.enum ?? []).map((option) => <MenuItem key={String(option)} value={option}>{String(option)}</MenuItem>)}
+            {(schema.enum ?? []).map((option) => <MenuItem key={String(option)} value={option}>{enumLabel(schema, option)}</MenuItem>)}
         </TextField>
     );
 }
@@ -411,7 +413,7 @@ function ObjectFields({ path, schema, value, onChange }: ObjectFieldsProps) {
     return (
         <Stack spacing={2.5}>
             {propertiesOf(schema)
-                .filter(([, property]) => !property.readOnly)
+                .filter(([, property]) => !property.readOnly && isVisible(property, schema, value))
                 .map(([key, property]) => (
                     <Field
                         key={key}

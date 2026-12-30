@@ -21,6 +21,10 @@ export interface JsonSchema {
     required?: string[];
     items?: JsonSchema;
     additionalProperties?: boolean | JsonSchema;
+    /** Shown only when the other fields of the object have these values (one value, or a list). */
+    "x-visibleWhen"?: Record<string, unknown>;
+    /** The label of each value of `enum`. */
+    "x-enumLabels"?: Record<string, string>;
 }
 
 /** Path of a value in the edited configuration, e.g. `actions.2.route`. */
@@ -50,6 +54,19 @@ export const isFreeObject = (schema: JsonSchema): boolean =>
 export function propertiesOf(schema: JsonSchema): Array<[string, JsonSchema]> {
     return Object.entries(schema.properties ?? {}).filter(([key]) => !TECHNICAL_FIELDS.includes(key));
 }
+
+/** Whether a field is shown, given the values of the object it is in (a value not set yet: its default). */
+export function isVisible(property: JsonSchema, parent: JsonSchema, values: Record<string, any> | undefined): boolean {
+    const when = property["x-visibleWhen"];
+    if (!when) return true;
+    return Object.entries(when).every(([key, expected]) => {
+        const actual = values?.[key] ?? parent.properties?.[key]?.default;
+        return Array.isArray(expected) ? expected.includes(actual) : actual === expected;
+    });
+}
+
+/** The label of a value of an enum. */
+export const enumLabel = (schema: JsonSchema, value: unknown): string => schema["x-enumLabels"]?.[String(value)] ?? String(value);
 
 export const isRequired = (parent: JsonSchema, key: string): boolean =>
     (parent.required ?? []).includes(key);
@@ -94,7 +111,7 @@ export function validate(schema: JsonSchema, value: any, path: FieldPath = "", r
     }
 
     if (schema.enum && !schema.enum.includes(value)) {
-        errors[path] = `Valeur attendue : ${schema.enum.join(", ")}`;
+        errors[path] = `Valeur attendue : ${schema.enum.map((v) => enumLabel(schema, v)).join(", ")}`;
         return errors;
     }
 
@@ -124,6 +141,8 @@ export function validate(schema: JsonSchema, value: any, path: FieldPath = "", r
             if (typeof value !== "object" || Array.isArray(value)) errors[path] = "Objet attendu";
             else if (schema.properties) {
                 for (const [key, property] of propertiesOf(schema)) {
+                    // A hidden field is neither required nor checked.
+                    if (!isVisible(property, schema, value)) continue;
                     validate(property, value[key], joinPath(path, key), isRequired(schema, key), errors);
                 }
             }
@@ -231,7 +250,8 @@ export function changesBetween(schema: JsonSchema, from: Record<string, any>, to
         if (property.type === "array" && Array.isArray(from?.[key]) && Array.isArray(to?.[key]) && from[key].length === to[key].length) {
             changes.push({ label, before: "contenu différent", after: display(to[key]) });
         } else {
-            changes.push({ label, before: display(from?.[key]), after: display(to?.[key]) });
+            const shown = (value: any) => (property.enum && !isEmpty(value) ? enumLabel(property, value) : display(value));
+            changes.push({ label, before: shown(from?.[key]), after: shown(to?.[key]) });
         }
     }
     return changes;

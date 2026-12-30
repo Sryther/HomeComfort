@@ -1,7 +1,9 @@
 import * as net from "net";
 
-import { HttpError } from "../../api/errors";
-import { log } from "../../logger";
+import { AnswerBuffer, commandSender, EscVpNetError, EscVpNetFailure, Send } from "./EscVp21";
+
+export { EscVpNetError };
+export type { EscVpNetFailure, Send };
 
 /**
  * ESC/VP.net: the network protocol of Epson projectors (TCP port 3629). The
@@ -33,16 +35,6 @@ const STATUS: Record<number, string> = {
     0x55: "version du protocole non prise en charge",
 };
 
-export type EscVpNetFailure = "password" | "busy" | "refused" | "protocol" | "command" | "timeout";
-
-/** The projector answered, but not as hoped. */
-export class EscVpNetError extends HttpError {
-    constructor(readonly failure: EscVpNetFailure, message: string, status = 502) {
-        super(status, message);
-        this.name = "EscVpNetError";
-    }
-}
-
 export interface EscVpNetTarget {
     host: string;
     port?: number;
@@ -50,9 +42,6 @@ export interface EscVpNetTarget {
     /** For the messages. */
     name: string;
 }
-
-/** Sends a command and gives the answer without the final ":" ("PWR=01", or "" for a plain ":"). */
-export type Send = (command: string, timeoutMs?: number) => Promise<string>;
 
 export function connectHeader(password?: string): Buffer {
     const header = Buffer.alloc(16);
@@ -111,42 +100,15 @@ function openAndRun<T>(target: EscVpNetTarget, work: (send: Send) => Promise<T>,
     const port = target.port ?? ESCVPNET_PORT;
     return new Promise<T>((resolve, reject) => {
         const socket = net.connect({ host: target.host, port });
-        let buffer = Buffer.alloc(0);
-        let waiter: ((chunk?: Error) => void) | null = null;
-        let closed: Error | null = null;
-        const wake = (error?: Error) => { const w = waiter; waiter = null; w?.(error); };
+        const answers = new AnswerBuffer((what) => new EscVpNetError("timeout", `« ${target.name} » ne répond pas (${what}).`, 504));
+        const take = answers.take.bind(answers);
 
         socket.setNoDelay(true);
-        socket.on("data", (chunk) => { buffer = Buffer.concat([buffer, chunk]); wake(); });
-        socket.on("error", (error) => { closed = error; wake(error); });
-        socket.on("close", () => { closed ??= new EscVpNetError("refused", `« ${target.name} » a fermé la connexion.`); wake(closed); });
+        socket.on("data", (chunk) => answers.push(chunk));
+        socket.on("error", (error) => answers.fail(error));
+        socket.on("close", () => answers.fail(new EscVpNetError("refused", `« ${target.name} » a fermé la connexion.`), { keepFirst: true }));
 
-        /** Waits until `ready(buffer)` gives a length to take, or the time is up. */
-        const take = (ready: (b: Buffer) => number, timeoutMs: number, what: string) => new Promise<Buffer>((done, fail) => {
-            const timer = setTimeout(() => { waiter = null; fail(new EscVpNetError("timeout", `« ${target.name} » ne répond pas (${what}).`, 504)); }, timeoutMs);
-            const check = (error?: Error) => {
-                const length = ready(buffer);
-                if (length > 0) {
-                    clearTimeout(timer);
-                    const part = buffer.subarray(0, length);
-                    buffer = buffer.subarray(length);
-                    return done(part);
-                }
-                if (error || closed) { clearTimeout(timer); return fail(error ?? closed); }
-                waiter = check;
-            };
-            check();
-        });
-
-        const send: Send = async (command, timeoutMs = 5000) => {
-            log.debug(SCOPE, `${target.host} ← ${command}`);
-            socket.write(`${command}\r`, "ascii");
-            const raw = await take((b) => { const at = b.indexOf(0x3a); return at >= 0 ? at + 1 : 0; }, timeoutMs, command);
-            const answer = raw.toString("ascii").replace(/:$/, "").replace(/[\r\n]+/g, " ").trim();
-            log.debug(SCOPE, `${target.host} → ${answer || ":"}`);
-            if (answer === "ERR") throw new EscVpNetError("command", `« ${target.name} » a refusé la commande ${command}.`, 409);
-            return answer;
-        };
+        const send = commandSender((text) => socket.write(text, "ascii"), answers, target.name, SCOPE, target.host);
 
         /** Ends the connection and waits until it is closed (1 s at most). */
         const closeSocket = () => new Promise<void>((done) => {

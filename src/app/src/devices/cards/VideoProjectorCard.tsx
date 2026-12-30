@@ -58,7 +58,9 @@ export default function VideoProjectorCard({ device }: { device: HomeDevice }) {
     const status = power ? STATUS[power] : { text: "Chargement…", tone: "neutral" as Tone };
     const sources = info?.sources ?? [];
     const sourceLabel = sources.find((s) => s.code === info?.source)?.label ?? info?.source;
-    const address = data.host ? (data.port && data.port !== 3629 ? `${data.host}:${data.port}` : data.host) : undefined;
+    // An Epson is on its serial port or on the network: only what it uses.
+    const serial = data.connection === "serial" || (data.connection === undefined && Boolean(data.serialPortPath));
+    const address = !serial && data.host ? (data.port && data.port !== 3629 ? `${data.host}:${data.port}` : data.host) : undefined;
 
     return (
         <DeviceCard
@@ -93,7 +95,7 @@ export default function VideoProjectorCard({ device }: { device: HomeDevice }) {
                 resource: { path: path.replace(/^\//, ""), id, name },
                 information: [
                     ["Modèle", info?.label],
-                    ["Port série", data.serialPortPath],
+                    ["Port série", serial ? data.serialPortPath : undefined],
                     ["Adresse IP", address],
                     ["Heures de la source lumineuse", info?.lightSourceHours != null ? `${info.lightSourceHours.toLocaleString("fr-FR")} h` : undefined],
                     ["Numéro de série", info?.serialNumber ?? undefined],

@@ -7,6 +7,7 @@ import DaikinAirConditioner from "../../data/models/air/daikin/AirConditionner";
 import Roborock from "../../data/models/cleaning/roborock/Roborock";
 import Lumene from "../../data/models/projection-screen/lumene/Lumene";
 import ViewSonic from "../../data/models/video-projector/viewsonic/ViewSonic";
+import EpsonProjector from "../../data/models/video-projector/epson/Epson";
 import { badRequest, sendError } from "../../lib/api/errors";
 import { describe, describeRouter } from "../../lib/api/openapi";
 import { log } from "../../lib/logger";
@@ -123,18 +124,20 @@ async function listPorts(): Promise<{ path: string; manufacturer?: string; seria
 }
 
 async function serialPorts(): Promise<Found[]> {
-    const [ports, screens, projectors, trashedScreens, trashedProjectors] = await Promise.all([
+    const [ports, screens, projectors, epsons, trashedScreens, trashedProjectors, trashedEpsons] = await Promise.all([
         listPorts(), Lumene.find({}, { serialPortPath: 1 }), ViewSonic.find({}, { serialPortPath: 1 }),
+        EpsonProjector.find({ connection: "serial" }, { serialPortPath: 1 }),
         trashedBy(Lumene, "projection-screen/lumene", "serialPortPath"), trashedBy(ViewSonic, "video-projector/viewsonic", "serialPortPath"),
+        trashedBy(EpsonProjector, "video-projector/epson", "serialPortPath"),
     ]);
-    const used = new Set([...screens, ...projectors].map((d: any) => d.serialPortPath));
+    const used = new Set([...screens, ...projectors, ...epsons].map((d: any) => d.serialPortPath));
     return ports.map((port) => ({
         label: port.path,
         detail: [port.manufacturer, port.serialNumber].filter(Boolean).join(" · ") || undefined,
         values: { serialPortPath: port.path },
         known: used.has(port.path),
         // A free port: a device of the trash may have used it (either kind; the wizard says which).
-        trashed: used.has(port.path) ? undefined : trashedScreens.get(port.path) ?? trashedProjectors.get(port.path),
+        trashed: used.has(port.path) ? undefined : trashedScreens.get(port.path) ?? trashedProjectors.get(port.path) ?? trashedEpsons.get(port.path),
     }));
 }
 

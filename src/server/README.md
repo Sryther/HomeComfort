@@ -135,7 +135,11 @@ lights router) also serves:
 - `GET /<resource>/schema`: the JSON schema of the resource, built from its
   Mongoose model. The app generates its edition forms from it: fields, types,
   required fields, and the `title`, `description`, `format` (`ipv4`, `ipv6`,
-  `mac`…), `example`, `min`/`max` and `readOnly` options of the model's paths;
+  `mac`…), `example`, `min`/`max` and `readOnly` options of the model's paths,
+  and two for the forms: `x-enumLabels` (the label of each value of an `enum`)
+  and `x-visibleWhen` (`{ field: value | [values] }`: the field is shown, and
+  checked, only when the other fields have these values; on the server, make
+  its `required` a function of the same condition);
 - `GET /<resource>/:id/history`: the last 3 configurations replaced by an
   update or a restoration, most recent first (`ConfigurationVersion` model);
 - `POST /<resource>/:id/history/:versionId/restore`: restores one of them; the
@@ -293,7 +297,8 @@ ask of any projector; the brand gives how to reach it, the model its commands an
 ```
 VideoProjector
 ├── ViewSonicProjector  serial port (RS-232)  └── ViewSonicPX800HD
-└── EpsonProjector      network (ESC/VP.net)  └── EpsonEHQS100W (and EH-QS100B)
+└── EpsonProjector      serial port (RS-232)  └── EpsonEHQS100W (and EH-QS100B)
+                        or network (ESC/VP.net)
 ```
 
 Each brand keeps its collection and its address, `/api/video-projector/<brand>` (`viewsonic`, `epson`), with
@@ -314,17 +319,30 @@ class, its Mongoose model (with `videoProjectorFields()`), `projectorRouter()` i
 
 #### Epson (EH-QS100W)
 
-ESC/VP21 commands over the network (ESC/VP.net, TCP port 3629): `{ name, host, port?, password?, projectorModel }`.
-One connection at a time per projector: Helix waits for its own, and tries again when the projector is busy.
+ESC/VP21 commands, over the RS-232 port of the projector or over the network; `connection` chooses:
+
+- `serial`: `{ name, connection: "serial", serialPortPath, projectorModel }`. The port of the server (a USB
+  adapter, `/dev/ttyUSB0`, or better its stable link in `/dev/serial/by-id/`), at 9600 bauds, 8 data bits, no
+  parity, 1 stop bit, with a crossed (null modem) cable. No password. Each session starts with a bare carriage
+  return, answered by `:` once the projector is ready (`504` if it does not answer within 3 s: cable, power);
+  `502` when the port cannot be opened.
+- `network` (the default, and that of the projectors saved before the choice existed):
+  `{ name, connection: "network", host, port?, password?, projectorModel }`, ESC/VP.net on TCP port 3629.
+
+The edition form shows only the fields of the connection chosen (`x-visibleWhen` in the schema), and the
+discovery of the serial ports (`/api/discovery/serial`) counts the ports used by an Epson.
+The commands and their answers are the same either way (`lib/video-projector/epson/EscVp21.ts`, the transports
+in `EscVpSerial.ts` and `EscVpNet.ts`). One session at a time per projector: Helix waits for its own, and, on
+the network, tries again when the projector is busy.
 A power command answers within 4 seconds (the projector only acknowledges once warmed up or cooled down);
 meanwhile the state says `warming` or `cooling`. The inputs are read from the projector (`SOURCELIST?`).
 
-On the projector (EH-QS100 user's guide):
+On the projector, for the network (EH-QS100 user's guide):
 - Network > Network Settings > Projector Control > **Command Communication: Compatible**: commands with the
   **Monitor Password** in plain text (16 letters or digits at most). *Protected* uses another authentication,
   that Helix does not speak. The Monitor Password is set once in Epson Web Control (the projector's address
-  in a browser, user `EPSONWEB`, the Web Control Password); give it in `password`. It is stored as it is in
-  the database, like the other device settings.
+  in a browser, user `EPSONWEB`, the Web Control Password); give it in `password`, encrypted with
+  `HELIX_SECRET` (see Devices' secrets).
 - Operation > **Standby Mode: Communication On**, else the projector cannot be turned on over the network.
 - Its inputs: HDMI1, HDMI2 and USB (Content Playback), read from the projector. The projector also speaks
   PJLink Class 2 (port 4352, PJLink Password): not used by Helix, ESC/VP21 gives more (state, inputs, faults).
